@@ -1,0 +1,306 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { RadioStation, Track } from '../types';
+import { EditorialAudioEngine } from './audioEngine';
+
+export interface ActiveMedia {
+  kind: 'track' | 'radio';
+  id: string;
+  title: string;
+  subtitle: string;
+  sourceLabel: string;
+  audioUrl?: string;
+  track?: Track;
+  station?: RadioStation;
+}
+
+interface PlayerContextValue {
+  activeMedia: ActiveMedia | null;
+  queue: Track[];
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  volume: number;
+  audioError: string | null;
+  favorites: Track[];
+  theme: 'light' | 'dark';
+  toggleTheme: () => void;
+  playTrack: (track: Track, newQueue?: Track[]) => Promise<void>;
+  playRadio: (station: RadioStation) => Promise<void>;
+  togglePlayPause: () => Promise<void>;
+  seek: (seconds: number) => void;
+  setVolume: (vol: number) => void;
+  playNext: () => Promise<void>;
+  playPrev: () => Promise<void>;
+  addToQueue: (track: Track) => void;
+  toggleFavorite: (track: Track) => void;
+  isFavorite: (trackId: string) => boolean;
+}
+
+const PlayerContext = createContext<PlayerContextValue | null>(null);
+
+const FAVORITES_KEY = 'folio_sonoro_archive_v1';
+const THEME_KEY = 'folio_sonoro_theme_v1';
+
+export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const engineRef = useRef<EditorialAudioEngine | null>(null);
+  if (!engineRef.current) {
+    engineRef.current = new EditorialAudioEngine();
+  }
+
+  const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(null);
+  const [queue, setQueue] = useState<Track[]>([]);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolumeState] = useState(0.8);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  const [favorites, setFavorites] = useState<Track[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_KEY);
+      return raw ? (JSON.parse(raw) as Track[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch {
+      // ignorar si el almacenamiento está lleno
+    }
+  }, [favorites]);
+
+  const playTrack = useCallback(async (track: Track, newQueue?: Track[]) => {
+    const engine = engineRef.current!;
+    setAudioError(null);
+    const activeQueue = newQueue && newQueue.length > 0 ? newQueue : [track];
+    setQueue(activeQueue);
+
+    const playableUrl = track.mejorFuente.audioUrl;
+    const sourceTag = `${track.mejorFuente.proveedor.toUpperCase()} · ${
+      track.mejorFuente.tipoAudio === 'full'
+        ? 'AUDIO COMPLETO'
+        : track.mejorFuente.tipoAudio === 'preview'
+          ? 'PREVIEW 30S'
+          : 'SOLO ENLACE'
+    }`;
+
+    setActiveMedia({
+      kind: 'track',
+      id: track.id,
+      title: track.titulo,
+      subtitle: track.artista,
+      sourceLabel: sourceTag,
+      audioUrl: playableUrl,
+      track,
+    });
+
+    // Precarga de la siguiente pista con audio disponible
+    const idx = activeQueue.findIndex((t) => t.id === track.id);
+    if (idx >= 0 && idx + 1 < activeQueue.length) {
+      engine.preloadNext(activeQueue[idx + 1].mejorFuente.audioUrl);
+    }
+
+    if (!playableUrl) {
+      engine.pause();
+      setIsPlaying(false);
+      setCurrentTime(0);
+      setDuration(0);
+      setAudioError('Esta entrada solo dispone de enlace externo según los términos del proveedor.');
+      return;
+    }
+
+    try {
+      await engine.playUrl(playableUrl, false);
+      setIsPlaying(true);
+    } catch (err) {
+      setIsPlaying(false);
+      setAudioError(err instanceof Error ? err.message : 'No se pudo iniciar el audio');
+    }
+  }, []);
+
+  const playRadio = useCallback(async (station: RadioStation) => {
+    const engine = engineRef.current!;
+    setAudioError(null);
+    setActiveMedia({
+      kind: 'radio',
+      id: station.id,
+      title: station.nombre,
+      subtitle: `${station.pais}${station.bitrate ? ` · ${station.bitrate} kbps` : ''}`,
+      sourceLabel: 'RADIO BROWSER · EN EL AIRE',
+      audioUrl: station.streamUrl,
+      station,
+    });
+
+    try {
+      await engine.playUrl(station.streamUrl, true);
+      setIsPlaying(true);
+      setCurrentTime(0);
+      setDuration(0);
+    } catch {
+      setIsPlaying(false);
+      setAudioError('No se pudo conectar al flujo en directo de esta emisora.');
+    }
+  }, []);
+
+  const playNext = useCallback(async () => {
+    if (!activeMedia || activeMedia.kind !== 'track' || queue.length === 0) return;
+    const idx = queue.findIndex((t) => t.id === activeMedia.id);
+    const next = queue[(idx + 1) % queue.length];
+    if (next) await playTrack(next, queue);
+  }, [activeMedia, queue, playTrack]);
+
+  const playPrev = useCallback(async () => {
+    if (!activeMedia || activeMedia.kind !== 'track' || queue.length === 0) return;
+    const idx = queue.findIndex((t) => t.id === activeMedia.id);
+    const prevIdx = idx <= 0 ? queue.length - 1 : idx - 1;
+    const prev = queue[prevIdx];
+    if (prev) await playTrack(prev, queue);
+  }, [activeMedia, queue, playTrack]);
+
+  useEffect(() => {
+    const engine = engineRef.current!;
+    const audio = engine.element;
+
+    const onTime = () => setCurrentTime(audio.currentTime || 0);
+    const onMeta = () => setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
+    const onPlay = () => setIsPlaying(true);
+    const onPause = () => setIsPlaying(false);
+    const onEnded = () => {
+      setIsPlaying(false);
+      void playNext();
+    };
+    const onError = () => {
+      setIsPlaying(false);
+      setAudioError('Flujo de audio interrumpido o no compatible.');
+    };
+
+    audio.addEventListener('timeupdate', onTime);
+    audio.addEventListener('loadedmetadata', onMeta);
+    audio.addEventListener('play', onPlay);
+    audio.addEventListener('pause', onPause);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+
+    return () => {
+      audio.removeEventListener('timeupdate', onTime);
+      audio.removeEventListener('loadedmetadata', onMeta);
+      audio.removeEventListener('play', onPlay);
+      audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
+    };
+  }, [playNext]);
+
+  const togglePlayPause = useCallback(async () => {
+    const engine = engineRef.current!;
+    if (!activeMedia?.audioUrl) return;
+    if (isPlaying) {
+      engine.pause();
+    } else {
+      await engine.resume();
+    }
+  }, [activeMedia, isPlaying]);
+
+  const seek = useCallback((seconds: number) => {
+    engineRef.current?.seek(seconds);
+  }, []);
+
+  const setVolume = useCallback((vol: number) => {
+    setVolumeState(vol);
+    engineRef.current?.setVolume(vol);
+  }, []);
+
+  const addToQueue = useCallback((track: Track) => {
+    setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
+  }, []);
+
+  const toggleFavorite = useCallback((track: Track) => {
+    setFavorites((prev) =>
+      prev.some((f) => f.id === track.id) ? prev.filter((f) => f.id !== track.id) : [track, ...prev],
+    );
+  }, []);
+
+  const isFavorite = useCallback(
+    (trackId: string) => favorites.some((f) => f.id === trackId),
+    [favorites],
+  );
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
+  const value = useMemo<PlayerContextValue>(
+    () => ({
+      activeMedia,
+      queue,
+      isPlaying,
+      currentTime,
+      duration,
+      volume,
+      audioError,
+      favorites,
+      theme,
+      toggleTheme,
+      playTrack,
+      playRadio,
+      togglePlayPause,
+      seek,
+      setVolume,
+      playNext,
+      playPrev,
+      addToQueue,
+      toggleFavorite,
+      isFavorite,
+    }),
+    [
+      activeMedia,
+      queue,
+      isPlaying,
+      currentTime,
+      duration,
+      volume,
+      audioError,
+      favorites,
+      theme,
+      toggleTheme,
+      playTrack,
+      playRadio,
+      togglePlayPause,
+      seek,
+      setVolume,
+      playNext,
+      playPrev,
+      addToQueue,
+      toggleFavorite,
+      isFavorite,
+    ],
+  );
+
+  return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
+};
+
+export function usePlayer(): PlayerContextValue {
+  const ctx = useContext(PlayerContext);
+  if (!ctx) throw new Error('usePlayer debe usarse dentro de PlayerProvider');
+  return ctx;
+}

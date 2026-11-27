@@ -1,0 +1,123 @@
+import compress from '@fastify/compress';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify from 'fastify';
+import { env } from './config/env.js';
+import { TrackAggregator } from './core/aggregator.js';
+import { DeezerProvider } from './providers/deezer.js';
+import { DiscogsProvider } from './providers/discogs.js';
+import { EventsProvider } from './providers/events.js';
+import { GeniusProvider } from './providers/genius.js';
+import { JamendoProvider } from './providers/jamendo.js';
+import { LastfmProvider } from './providers/lastfm.js';
+import { LrclibProvider } from './providers/lrclib.js';
+import { MusicBrainzProvider } from './providers/musicbrainz.js';
+import { MusixmatchProvider } from './providers/musixmatch.js';
+import { RadioBrowserProvider } from './providers/radiobrowser.js';
+import { SonglinkProvider } from './providers/songlink.js';
+import { registerEventsRoutes } from './routes/events.js';
+import { registerHealthRoutes } from './routes/health.js';
+import { registerLinksRoutes } from './routes/links.js';
+import { registerLyricsRoutes } from './routes/lyrics.js';
+import { registerRadioRoutes } from './routes/radio.js';
+import { registerSearchRoutes } from './routes/search.js';
+import { registerTrackRoutes } from './routes/track.js';
+
+export async function buildApp() {
+  const app = Fastify({
+    logger: {
+      level: env.LOG_LEVEL,
+    },
+  });
+
+  await app.register(helmet, {
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  });
+
+  await app.register(cors, {
+    origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+  });
+
+  await app.register(compress);
+
+  await app.register(rateLimit, {
+    max: env.RATE_LIMIT_MAX,
+    timeWindow: env.RATE_LIMIT_WINDOW_MS,
+    errorResponseBuilder: (request, context) => ({
+      error: {
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: `Límite de peticiones excedido. Reintenta en ${Math.ceil(context.ttl / 1000)} s.`,
+        retryable: true,
+        requestId: request.id,
+      },
+    }),
+  });
+
+  // Proveedores Fase 1 & 4 (sin clave)
+  const deezer = new DeezerProvider();
+  const musicBrainz = new MusicBrainzProvider();
+  const lrclib = new LrclibProvider();
+  const radioBrowser = new RadioBrowserProvider();
+  const songlink = new SonglinkProvider();
+  const eventsProvider = new EventsProvider();
+
+  // Proveedores Fase 5 (opcionales con clave vía .env)
+  const jamendo = new JamendoProvider();
+  const lastfm = new LastfmProvider();
+  const discogs = new DiscogsProvider();
+  const genius = new GeniusProvider();
+  const musixmatch = new MusixmatchProvider();
+
+  const searchProviders = [deezer, jamendo, musicBrainz, lrclib, lastfm, discogs];
+  const aggregator = new TrackAggregator(searchProviders);
+
+  registerHealthRoutes(app, {
+    getProvidersHealth: () => [
+      deezer.getHealth(),
+      musicBrainz.getHealth(),
+      lrclib.getHealth(),
+      radioBrowser.getHealth(),
+      songlink.getHealth(),
+      jamendo.getHealth(),
+      lastfm.getHealth(),
+      discogs.getHealth(),
+      genius.getHealth(),
+      musixmatch.getHealth(),
+      eventsProvider.getHealth(),
+    ],
+  });
+
+  registerSearchRoutes(app, aggregator);
+  registerTrackRoutes(app, aggregator);
+  registerLyricsRoutes(app, { lrclib, musixmatch, genius });
+  registerRadioRoutes(app, radioBrowser);
+  registerEventsRoutes(app, eventsProvider);
+  registerLinksRoutes(app, songlink, aggregator);
+
+  app.setErrorHandler((err, request, reply) => {
+    request.log.error({ err }, 'Error no controlado en la petición');
+    const statusCode = (err as { statusCode?: number }).statusCode ?? 500;
+    const message = err instanceof Error ? err.message : 'Error en la petición';
+    return reply.status(statusCode).send({
+      error: {
+        code: statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : 'REQUEST_ERROR',
+        message: statusCode >= 500 ? 'Error interno del servidor' : message,
+        requestId: request.id,
+      },
+    });
+  });
+
+  return app;
+}
+
+const normalizedArgv1 = process.argv[1]?.replace(/\\/g, '/');
+const isMain = Boolean(normalizedArgv1 && import.meta.url.endsWith(normalizedArgv1));
+if (isMain) {
+  buildApp()
+    .then((app) => app.listen({ port: env.PORT, host: env.HOST }))
+    .catch((err) => {
+      console.error(err);
+      process.exit(1);
+    });
+}

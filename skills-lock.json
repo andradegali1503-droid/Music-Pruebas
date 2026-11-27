@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "skills": {
+    "api-and-interface-design": {
+      "source": "addyosmani/agent-skills",
+      "commit": "e997ac5b9a74eab332d5e9793bb38a38c8cfdd74",
+      "sourceType": "github",
+      "skillPath": "skills/api-and-interface-design/SKILL.md",
+      "computedHash": "f8cb4ee59fe787bf94bfe40086ca4652d3cb738e16805d10acca2da3b80a001e"
+    },
+    "api-error-design": {
+      "source": "samber/developer-platform-skills",
+      "commit": "c042e5dc688e541c5078206dba695157d63961fa",
+      "sourceType": "github",
+      "skillPath": "skills/api-error-design/SKILL.md",
+      "computedHash": "1553c05921de444c2b44a9827edc5566dd5fa3a32cef6a43475d73959b172aad"
+    },
+    "api-rate-limit-policy": {
+      "source": "samber/developer-platform-skills",
+      "commit": "c042e5dc688e541c5078206dba695157d63961fa",
+      "sourceType": "github",
+      "skillPath": "skills/api-rate-limit-policy/SKILL.md",
+      "computedHash": "c4a461c394901382dd23448c2e01401977fdb5bc9dcdeb70906a03ea22a0e0c2"
+    },
+    "fastify-best-practices": {
+      "source": "mcollina/skills",
+      "commit": "c75d70dbfbe991d8cec42aeda0b64ff14fbb9ac7",
+      "sourceType": "github",
+      "skillPath": "skills/fastify/SKILL.md",
+      "computedHash": "1e47aea2fa16ccb263e95202224d5d50cf7c782ddffa1fe1be40b98a2bd1e815"
+    },
+    "web-audio": {
+      "source": "ouestlabs/audio-ui",
+      "commit": "4fe641a4c89aef312fa1eae160c940cc79fec2b0",
+      "sourceType": "github",
+      "skillPath": "skills/web-audio/SKILL.md",
+      "computedHash": "9fd09e3e6beaf2f84ee8e763f46eb1b5b8909798fc87e22a7f477ea441cc5a9b"
+    }
+  }
+}
