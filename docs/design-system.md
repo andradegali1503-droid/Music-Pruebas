@@ -20,9 +20,9 @@ Folio Sonoro **no es una aplicación de streaming ni un clon de reproductor**. E
 
 ## 2. Sistema Tipográfico
 
-- **Display / Titulares (`--font-serif`)**: `'Libre Bodoni', Georgia, serif` — alto contraste entre astas finas y gruesas para portadas, titulares de entrada y nombre de pista activa.
-- **Interfaz / Lectura (`--font-sans`)**: `'Public Sans', system-ui, sans-serif` — neutra, legible, sin adornos.
-- **Metadatos (`--font-mono`)**: `'IBM Plex Mono', monospace` — numeración de secciones (`01`, `02`), ISRC, duración (`03:42`), proveedor (`DEEZER · PREVIEW 30S`), año.
+- **Display / Titulares (`--font-serif`)**: `'Newsreader', Georgia, serif` — serif editorial cálida de lectura óptica, legible y amable tanto en escritorio como en pantallas móviles.
+- **Interfaz / Lectura (`--font-sans`)**: `'Inter', system-ui, sans-serif` — limpia, nítida y cómoda en tamaños pequeños de teléfono.
+- **Metadatos (`--font-mono`)**: `'JetBrains Mono', monospace` — numeración de secciones (`01`, `02`), ISRC, duración (`03:42`), proveedor y año.
 
 ---
 

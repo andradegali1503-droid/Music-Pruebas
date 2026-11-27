@@ -3,33 +3,38 @@
 @tailwind utilities;
 
 :root {
-  --bg-paper: #f7f3eb;
-  --bg-surface: #efe9dd;
-  --text-ink: #141311;
-  --text-muted: #56524a;
-  --border-hairline: #d4ccc0;
-  --accent-ink: #b8331c;
+  --bg-paper: #fbf8f3;
+  --bg-surface: #f2ece1;
+  --text-ink: #181614;
+  --text-muted: #5d574f;
+  --border-hairline: #dfd7ca;
+  --accent-ink: #c03920;
 }
 
 html.dark {
-  --bg-paper: #11100e;
-  --bg-surface: #1b1916;
-  --text-ink: #f2ece1;
-  --text-muted: #b2aa9c;
-  --border-hairline: #2f2b25;
-  --accent-ink: #e25b41;
+  --bg-paper: #12110f;
+  --bg-surface: #1d1b18;
+  --text-ink: #f4efe6;
+  --text-muted: #b5ada0;
+  --border-hairline: #312c26;
+  --accent-ink: #e56348;
 }
 
 body {
-  font-family: 'Public Sans', system-ui, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background-color: var(--bg-paper);
   color: var(--text-ink);
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 180ms ease-out, color 180ms ease-out;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 :focus-visible {
   outline: 2px solid var(--accent-ink);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

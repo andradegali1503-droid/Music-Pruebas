@@ -51,21 +51,21 @@ export const RadioPage: React.FC = () => {
   }, [genre, country]);
 
   return (
-    <section aria-labelledby="radio-heading" className="max-w-7xl mx-auto px-4 sm:px-8 py-10 pb-32">
-      <div className="border-b border-hairline pb-6 mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+    <section aria-labelledby="radio-heading" className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
+      <div className="border-b border-hairline pb-6 mb-6 flex flex-col md:flex-row md:items-end justify-between gap-5">
         <div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
-            03 · RADIODIFUSIÓN EN DIRECTO
+          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
+            03 · Radiodifusión en directo
           </span>
-          <h2 id="radio-heading" className="font-serif text-4xl sm:text-5xl font-bold text-ink mt-1">
+          <h2 id="radio-heading" className="font-serif text-3xl sm:text-5xl font-semibold text-ink mt-1">
             En el aire
           </h2>
           <p className="text-sm sm:text-base text-muted mt-2 max-w-2xl">
-            Emisoras independientes y públicas seleccionadas en tiempo real desde el directorio abierto de Radio Browser.
+            Emisoras en directo verificadas en tiempo real. Las que no responden se muestran temporalmente fuera de servicio.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-mono text-xs">
+        <div className="flex flex-wrap items-center gap-3 font-sans text-sm">
           <label htmlFor="radio-country" className="sr-only">
             Filtrar por país
           </label>
@@ -73,7 +73,7 @@ export const RadioPage: React.FC = () => {
             id="radio-country"
             value={country}
             onChange={(e) => setCountry(e.target.value)}
-            className="bg-surface border border-hairline px-3 py-2 text-ink focus:border-accent"
+            className="min-h-[42px] rounded-full bg-surface border border-hairline px-4 py-2 text-ink focus:border-accent"
           >
             {COUNTRIES.map((c) => (
               <option key={c.code} value={c.code}>
@@ -84,7 +84,7 @@ export const RadioPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filtros de género */}
+      {/* Filtros de género táctiles */}
       <div className="flex flex-wrap gap-2 mb-8" role="group" aria-label="Filtrar emisoras por género">
         {GENRES.map((g) => {
           const selected = genre === g.id;
@@ -94,10 +94,10 @@ export const RadioPage: React.FC = () => {
               type="button"
               onClick={() => setGenre(g.id)}
               aria-pressed={selected}
-              className={`px-3 py-1.5 font-mono text-xs uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
                 selected
                   ? 'border-ink bg-ink text-paper'
-                  : 'border-hairline text-muted hover:text-ink hover:border-ink'
+                  : 'border-hairline bg-surface/50 text-muted hover:text-ink hover:border-ink'
               }`}
             >
               {g.label}
@@ -109,7 +109,7 @@ export const RadioPage: React.FC = () => {
       {loading ? (
         <p className="font-mono text-xs text-muted py-12">Verificando emisoras en directo…</p>
       ) : error ? (
-        <div role="alert" className="p-6 border border-accent bg-surface text-sm text-ink">
+        <div role="alert" className="p-5 rounded-2xl border border-accent bg-surface text-sm text-ink">
           {error}
         </div>
       ) : stations.length === 0 ? (
@@ -117,53 +117,53 @@ export const RadioPage: React.FC = () => {
           No hay emisoras activas para esta combinación de país y género.
         </p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {stations.map((st, idx) => {
             const active = activeMedia?.kind === 'radio' && activeMedia.id === st.id;
             const outOfService = st.disponible === false || isUnavailable(st.id);
             return (
               <article
                 key={st.id}
-                className={`border-t border-hairline pt-4 flex flex-col justify-between gap-4 ${
-                  outOfService ? 'opacity-65' : ''
+                className={`p-5 rounded-2xl border border-hairline bg-surface/40 flex flex-col justify-between gap-4 ${
+                  outOfService ? 'opacity-60' : 'hover:border-ink/40 transition-colors'
                 }`}
               >
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-muted">
-                    <span>{String(idx + 1).padStart(2, '0')} · {st.pais || 'INTERNACIONAL'}</span>
+                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
+                    <span>{String(idx + 1).padStart(2, '0')} · {st.pais || 'Internacional'}</span>
                     <span>{st.codec || 'STREAM'} {st.bitrate ? `${st.bitrate}k` : ''}</span>
                   </div>
                   <h3 className="font-serif text-xl font-semibold text-ink leading-snug">
                     {st.nombre}
                   </h3>
                   {st.etiquetas.length > 0 && (
-                    <p className="font-mono text-[11px] text-muted truncate">
+                    <p className="text-xs text-muted truncate">
                       {st.etiquetas.slice(0, 3).join(' · ')}
                     </p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   {outOfService ? (
-                    <span className="inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] border border-hairline bg-surface text-muted cursor-not-allowed">
-                      FUERA DE SERVICIO
+                    <span className="inline-flex items-center min-h-[40px] px-4 rounded-full text-xs font-medium border border-hairline bg-surface text-muted cursor-not-allowed">
+                      Fuera de servicio
                     </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => void playRadio(st)}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                         active && isPlaying
-                          ? 'border-accent bg-accent text-white'
-                          : 'border-ink text-ink hover:bg-ink hover:text-paper'
+                          ? 'bg-accent text-white'
+                          : 'bg-ink text-paper hover:bg-accent hover:text-white'
                       }`}
                     >
                       <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{active && isPlaying ? 'EN DIRECTO' : 'SINTONIZAR'}</span>
+                      <span>{active && isPlaying ? 'En directo' : 'Sintonizar'}</span>
                     </button>
                   )}
                   <span className="font-mono text-[10px] text-muted uppercase">
-                    {outOfService ? 'No disponible' : 'Señal verificada'}
+                    {outOfService ? 'Sin señal' : 'Verificada'}
                   </span>
                 </div>
               </article>

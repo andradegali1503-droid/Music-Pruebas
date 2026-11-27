@@ -5,9 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        serif: ['"Libre Bodoni"', 'Georgia', 'serif'],
-        sans: ['"Public Sans"', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', 'monospace'],
+        serif: ['"Newsreader"', 'Georgia', 'serif'],
+        sans: ['"Inter"', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'monospace'],
       },
       colors: {
         paper: 'var(--bg-paper)',

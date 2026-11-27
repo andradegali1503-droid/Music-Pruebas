@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bookmark, ExternalLink } from 'lucide-react';
+import { Bookmark, BookOpen, Pause, Play } from 'lucide-react';
 import { usePlayer } from '../state/PlayerContext';
 import type { Track } from '../types';
 
@@ -24,51 +24,66 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({ index, track, onPlay, on
   const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
 
   const audioBadge = outOfService
-    ? 'FUERA DE SERVICIO'
+    ? 'Fuera de servicio'
     : track.mejorFuente.tipoAudio === 'full'
-      ? 'OBRA COMPLETA'
-      : 'MUESTRA 30S';
+      ? 'Obra completa'
+      : 'Muestra 30 s';
 
   return (
-    <article className="py-6 border-b border-hairline grid grid-cols-1 md:grid-cols-12 gap-5 items-start group">
-      {/* Columna índice + carátula recortada */}
-      <div className="md:col-span-3 flex items-start gap-4">
-        <span className="font-mono text-xs text-muted pt-1 w-6 shrink-0">
+    <article className="py-5 border-b border-hairline flex flex-col md:grid md:grid-cols-12 gap-4 md:gap-6 items-start group">
+      {/* Carátula + índice */}
+      <div className="w-full md:col-span-3 flex items-center gap-3.5">
+        <span className="font-mono text-xs text-muted w-6 shrink-0">
           {String(index + 1).padStart(2, '0')}
         </span>
         {track.caratula ? (
           <button
             type="button"
             onClick={() => onOpenArticle(track)}
-            className="block overflow-hidden border border-hairline w-24 h-24 sm:w-28 sm:h-28 shrink-0 cursor-pointer"
+            className="block overflow-hidden rounded-xl border border-hairline w-20 h-20 sm:w-24 sm:h-24 shrink-0 cursor-pointer bg-surface"
           >
             <img
               src={track.caratula}
               alt={`Portada de ${track.titulo} — ${track.artista}`}
               loading="lazy"
-              className="w-full h-full object-cover grayscale-[15%] group-hover:grayscale-0 group-hover:scale-[1.03] transition-all duration-300"
+              className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-300"
             />
           </button>
         ) : (
-          <div className="w-24 h-24 sm:w-28 sm:h-28 border border-hairline bg-surface flex items-center justify-center font-mono text-[10px] uppercase tracking-widest text-muted shrink-0">
-            SIN CARÁTULA
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl border border-hairline bg-surface flex items-center justify-center font-mono text-[10px] uppercase text-muted shrink-0">
+            Sin portada
           </div>
         )}
-      </div>
 
-      {/* Columna titular editorial */}
-      <div className="md:col-span-6 space-y-2">
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-muted">
-          <span className="px-1.5 py-0.5 border border-hairline bg-surface text-ink">
+        {/* Título en móvil junto a la carátula */}
+        <div className="md:hidden min-w-0 flex-1">
+          <span className="inline-block font-mono text-[10px] uppercase tracking-wider text-accent mb-0.5">
             {track.mejorFuente.proveedor} · {audioBadge}
           </span>
-          {track.fuentes.length > 1 && (
-            <span>+{track.fuentes.length - 1} fuentes fusionadas</span>
-          )}
+          <h3 className="font-serif text-xl font-semibold leading-snug text-ink truncate">
+            <button
+              type="button"
+              onClick={() => onOpenArticle(track)}
+              className="text-left hover:text-accent transition-colors cursor-pointer"
+            >
+              {track.titulo}
+            </button>
+          </h3>
+          <p className="text-sm text-muted truncate">{track.artista}</p>
+        </div>
+      </div>
+
+      {/* Columna titular editorial en escritorio */}
+      <div className="hidden md:block md:col-span-6 space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
+          <span className="px-2.5 py-0.5 rounded-full bg-surface border border-hairline text-ink">
+            {track.mejorFuente.proveedor.toUpperCase()} · {audioBadge}
+          </span>
           {track.anio && <span>· {track.anio}</span>}
+          <span>· {formatDuration(track.duracionSeg)}</span>
         </div>
 
-        <h3 className="font-serif text-2xl sm:text-3xl font-semibold leading-tight text-ink">
+        <h3 className="font-serif text-2xl lg:text-[28px] font-semibold leading-tight text-ink">
           <button
             type="button"
             onClick={() => onOpenArticle(track)}
@@ -78,70 +93,59 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({ index, track, onPlay, on
           </button>
         </h3>
 
-        <p className="text-sm sm:text-base text-ink/90">
+        <p className="text-sm sm:text-base text-ink/85">
           {track.artista}
           {track.album ? <span className="text-muted"> — {track.album}</span> : null}
         </p>
-
-        {track.generos.length > 0 && (
-          <p className="font-mono text-[11px] text-muted">
-            Etiquetas: {track.generos.slice(0, 3).join(' · ')}
-          </p>
-        )}
       </div>
 
-      {/* Columna metadatos + acciones tipográficas */}
-      <div className="md:col-span-3 flex flex-col md:items-end justify-between gap-3">
-        <div className="font-mono text-[11px] text-muted md:text-right space-y-0.5">
-          <div>DURACIÓN: {formatDuration(track.duracionSeg)}</div>
-          <div>FUENTE: {track.mejorFuente.proveedor.toUpperCase()}</div>
-          {track.isrc && <div>ISRC: {track.isrc}</div>}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em]">
-          {!outOfService ? (
-            <button
-              type="button"
-              onClick={() => onPlay(track)}
-              className={`px-3 py-1.5 border transition-colors cursor-pointer ${
-                isCurrent && isPlaying
-                  ? 'border-accent bg-accent text-white'
-                  : 'border-ink text-ink hover:bg-ink hover:text-paper'
-              }`}
-            >
-              {isCurrent && isPlaying ? 'SONANDO' : 'ESCUCHAR'}
-            </button>
-          ) : (
-            <span
-              title="Audio temporalmente fuera de servicio; puedes consultar la ficha completa"
-              className="px-3 py-1.5 border border-hairline text-muted bg-surface cursor-not-allowed"
-            >
-              FUERA DE SERVICIO
-            </span>
-          )}
-
+      {/* Acciones táctiles */}
+      <div className="w-full md:col-span-3 flex items-center md:justify-end gap-2.5">
+        {!outOfService ? (
           <button
             type="button"
-            onClick={() => onOpenArticle(track)}
-            className="px-2.5 py-1.5 border border-hairline text-muted hover:text-ink hover:border-ink transition-colors cursor-pointer"
-          >
-            ARTÍCULO
-          </button>
-
-          <button
-            type="button"
-            onClick={() => toggleFavorite(track)}
-            aria-label={saved ? `Quitar ${track.titulo} de Mi archivo` : `Guardar ${track.titulo} en Mi archivo`}
-            aria-pressed={saved}
-            className={`p-1.5 border transition-colors cursor-pointer ${
-              saved
-                ? 'border-accent text-accent bg-surface'
-                : 'border-hairline text-muted hover:text-ink hover:border-ink'
+            onClick={() => onPlay(track)}
+            className={`flex-1 md:flex-none inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+              isCurrent && isPlaying
+                ? 'bg-accent text-white'
+                : 'bg-ink text-paper hover:bg-accent hover:text-white'
             }`}
           >
-            <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
+            {isCurrent && isPlaying ? (
+              <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Play className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{isCurrent && isPlaying ? 'Sonando' : 'Escuchar'}</span>
           </button>
-        </div>
+        ) : (
+          <span className="flex-1 md:flex-none inline-flex items-center justify-center min-h-[42px] px-4 rounded-full border border-hairline bg-surface text-xs text-muted cursor-not-allowed">
+            Fuera de servicio
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onOpenArticle(track)}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-3.5 rounded-full border border-hairline text-xs font-medium text-ink hover:border-ink hover:bg-surface transition-colors cursor-pointer"
+        >
+          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>Ficha</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => toggleFavorite(track)}
+          aria-label={saved ? `Quitar ${track.titulo} de Mi archivo` : `Guardar ${track.titulo} en Mi archivo`}
+          aria-pressed={saved}
+          className={`w-[42px] h-[42px] rounded-full border flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            saved
+              ? 'border-accent text-accent bg-surface'
+              : 'border-hairline text-muted hover:text-ink hover:border-ink'
+          }`}
+        >
+          <Bookmark className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
     </article>
   );

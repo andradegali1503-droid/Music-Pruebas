@@ -70,7 +70,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
   const displayLyrics = lyrics?.plainLyrics || cleanLrc(lyrics?.syncedLyrics);
 
   return (
-    <section aria-labelledby="article-title" className="max-w-7xl mx-auto px-4 sm:px-8 py-8 pb-32">
+    <section aria-labelledby="article-title" className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
       {/* Navegación de regreso */}
       <div className="mb-6 flex items-center justify-between border-b border-hairline pb-4">
         <button
