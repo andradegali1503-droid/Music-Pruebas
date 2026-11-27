@@ -1,0 +1,17 @@
+{
+  "name": "folio-sonoro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm --workspace=backend run build && npm --workspace=frontend run build",
+    "test": "npm --workspace=backend test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10"
+  }
+}
