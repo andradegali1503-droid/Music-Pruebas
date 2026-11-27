@@ -2,18 +2,23 @@ export type ProviderName =
   | 'deezer'
   | 'itunes'
   | 'audius'
+  | 'internetarchive'
+  | 'ccmixter'
   | 'musicbrainz'
+  | 'coverartarchive'
   | 'lrclib'
   | 'radiobrowser'
+  | 'somafm'
   | 'songlink'
   | 'jamendo'
   | 'lastfm'
   | 'genius'
   | 'musixmatch'
   | 'discogs'
-  | 'bandsintown';
+  | 'bandsintown'
+  | 'ticketmaster';
 
-export type AudioType = 'full' | 'preview' | 'link';
+export type AudioType = 'full' | 'preview' | 'stream' | 'link';
 
 export interface TrackSource {
   proveedor: ProviderName;
@@ -77,7 +82,7 @@ export interface RadioStation {
   bitrate?: number;
   favicon?: string;
   disponible: boolean;
-  fuente: 'radiobrowser';
+  fuente: 'radiobrowser' | 'somafm';
 }
 
 export interface ConcertEvent {
