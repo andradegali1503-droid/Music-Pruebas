@@ -68,30 +68,58 @@ export class RadioBrowserProvider {
       throw lastErr ?? new Error('RadioBrowser no disponible');
     });
 
-    return (list ?? [])
-      .filter((s) => Boolean(s.url_resolved || s.url))
-      .sort((a, b) => {
-        const aHttps = (a.url_resolved || a.url).startsWith('https://') ? 1 : 0;
-        const bHttps = (b.url_resolved || b.url).startsWith('https://') ? 1 : 0;
-        return bHttps - aHttps;
-      })
-      .map((s) => ({
-        id: s.stationuuid,
-        nombre: s.name?.trim() || 'Emisora sin nombre',
-        streamUrl: s.url_resolved || s.url,
-        homepage: s.homepage || undefined,
-        pais: s.country || s.countrycode || 'Internacional',
-        codigoPais: s.countrycode || undefined,
-        idioma: s.language || undefined,
-        etiquetas: (s.tags ?? '')
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean)
-          .slice(0, 5),
-        codec: s.codec || undefined,
-        bitrate: s.bitrate || undefined,
-        favicon: s.favicon || undefined,
-        fuente: 'radiobrowser' as const,
-      }));
+    const candidates = (list ?? []).filter((s) => Boolean(s.url_resolved || s.url));
+
+    // Verificar rápidamente qué streams HTTPS responden de verdad para marcar los caídos como fuera de servicio
+    const checked = await Promise.all(
+      candidates.map(async (s) => {
+        const streamUrl = s.url_resolved || s.url;
+        const disponible = await this.probeStream(streamUrl, s.codec);
+        return {
+          id: s.stationuuid,
+          nombre: s.name?.trim() || 'Emisora sin nombre',
+          streamUrl,
+          homepage: s.homepage || undefined,
+          pais: s.country || s.countrycode || 'Internacional',
+          codigoPais: s.countrycode || undefined,
+          idioma: s.language || undefined,
+          etiquetas: (s.tags ?? '')
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .slice(0, 5),
+          codec: s.codec || undefined,
+          bitrate: s.bitrate || undefined,
+          favicon: s.favicon || undefined,
+          disponible,
+          fuente: 'radiobrowser' as const,
+        };
+      }),
+    );
+
+    return checked.sort((a, b) => Number(b.disponible) - Number(a.disponible));
+  }
+
+  private async probeStream(streamUrl: string, codec?: string): Promise<boolean> {
+    if (!streamUrl.startsWith('https://')) return false;
+    // Algunos navegadores/sistemas tienen problemas con OGG/Opus en stream directo si no es MP3/AAC
+    if (codec && /opus/i.test(codec)) return false;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    try {
+      const res = await fetch(streamUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        redirect: 'follow',
+      });
+      const ok = res.ok;
+      await res.body?.cancel();
+      return ok;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }

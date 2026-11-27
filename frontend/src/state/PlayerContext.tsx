@@ -22,6 +22,8 @@ interface PlayerContextValue {
   volume: number;
   audioError: string | null;
   favorites: Track[];
+  unavailableIds: Set<string>;
+  isUnavailable: (id: string) => boolean;
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   playTrack: (track: Track, newQueue?: Track[]) => Promise<void>;
@@ -54,6 +56,18 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [duration, setDuration] = useState(0);
   const [volume, setVolumeState] = useState(0.8);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(() => new Set());
+
+  const markUnavailable = useCallback((id: string) => {
+    setUnavailableIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  }, []);
+
+  const isUnavailable = useCallback((id: string) => unavailableIds.has(id), [unavailableIds]);
 
   const [favorites, setFavorites] = useState<Track[]>(() => {
     try {
@@ -125,28 +139,35 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setIsPlaying(false);
       setCurrentTime(0);
       setDuration(0);
-      setAudioError('Esta entrada solo dispone de enlace externo según los términos del proveedor.');
+      markUnavailable(track.id);
+      setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
       return;
     }
 
     try {
       await engine.playUrl(playableUrl, false);
       setIsPlaying(true);
-    } catch (err) {
+    } catch {
       setIsPlaying(false);
-      setAudioError(err instanceof Error ? err.message : 'No se pudo iniciar el audio');
+      markUnavailable(track.id);
+      setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
     }
-  }, []);
+  }, [markUnavailable]);
 
   const playRadio = useCallback(async (station: RadioStation) => {
     const engine = engineRef.current!;
     setAudioError(null);
+    if (station.disponible === false) {
+      markUnavailable(station.id);
+      setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
+      return;
+    }
     setActiveMedia({
       kind: 'radio',
       id: station.id,
       title: station.nombre,
       subtitle: `${station.pais}${station.bitrate ? ` · ${station.bitrate} kbps` : ''}`,
-      sourceLabel: 'RADIO BROWSER · EN EL AIRE',
+      sourceLabel: 'EN EL AIRE · DIRECTO',
       audioUrl: station.streamUrl,
       station,
     });
@@ -158,9 +179,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setDuration(0);
     } catch {
       setIsPlaying(false);
-      setAudioError('No se pudo conectar al flujo en directo de esta emisora.');
+      markUnavailable(station.id);
+      setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
     }
-  }, []);
+  }, [markUnavailable]);
 
   const playNext = useCallback(async () => {
     if (!activeMedia || activeMedia.kind !== 'track' || queue.length === 0) return;
@@ -259,6 +281,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       volume,
       audioError,
       favorites,
+      unavailableIds,
+      isUnavailable,
       theme,
       toggleTheme,
       playTrack,
@@ -281,6 +305,8 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       volume,
       audioError,
       favorites,
+      unavailableIds,
+      isUnavailable,
       theme,
       toggleTheme,
       playTrack,

@@ -4,7 +4,15 @@ import { getRadioStations } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
 import type { RadioStation } from '../types';
 
-const GENRES = ['jazz', 'electronic', 'classical', 'rock', 'indie', 'ambient', 'soul'];
+const GENRES: Array<{ id: string; label: string }> = [
+  { id: 'jazz', label: 'Jazz' },
+  { id: 'electronic', label: 'Electrónica' },
+  { id: 'classical', label: 'Clásica' },
+  { id: 'rock', label: 'Rock' },
+  { id: 'indie', label: 'Indie' },
+  { id: 'ambient', label: 'Ambient' },
+  { id: 'soul', label: 'Soul' },
+];
 const COUNTRIES = [
   { code: '', label: 'Todos los países' },
   { code: 'ES', label: 'España' },
@@ -16,7 +24,7 @@ const COUNTRIES = [
 ];
 
 export const RadioPage: React.FC = () => {
-  const { playRadio, activeMedia, isPlaying } = usePlayer();
+  const { playRadio, activeMedia, isPlaying, isUnavailable } = usePlayer();
   const [genre, setGenre] = useState('jazz');
   const [country, setCountry] = useState('');
   const [stations, setStations] = useState<RadioStation[]>([]);
@@ -79,12 +87,12 @@ export const RadioPage: React.FC = () => {
       {/* Filtros de género */}
       <div className="flex flex-wrap gap-2 mb-8" role="group" aria-label="Filtrar emisoras por género">
         {GENRES.map((g) => {
-          const selected = genre === g;
+          const selected = genre === g.id;
           return (
             <button
-              key={g}
+              key={g.id}
               type="button"
-              onClick={() => setGenre(g)}
+              onClick={() => setGenre(g.id)}
               aria-pressed={selected}
               className={`px-3 py-1.5 font-mono text-xs uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
                 selected
@@ -92,14 +100,14 @@ export const RadioPage: React.FC = () => {
                   : 'border-hairline text-muted hover:text-ink hover:border-ink'
               }`}
             >
-              {g}
+              {g.label}
             </button>
           );
         })}
       </div>
 
       {loading ? (
-        <p className="font-mono text-xs text-muted py-12">Sintonizando frecuencias…</p>
+        <p className="font-mono text-xs text-muted py-12">Verificando emisoras en directo…</p>
       ) : error ? (
         <div role="alert" className="p-6 border border-accent bg-surface text-sm text-ink">
           {error}
@@ -112,10 +120,13 @@ export const RadioPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
           {stations.map((st, idx) => {
             const active = activeMedia?.kind === 'radio' && activeMedia.id === st.id;
+            const outOfService = st.disponible === false || isUnavailable(st.id);
             return (
               <article
                 key={st.id}
-                className="border-t border-hairline pt-4 flex flex-col justify-between gap-4"
+                className={`border-t border-hairline pt-4 flex flex-col justify-between gap-4 ${
+                  outOfService ? 'opacity-65' : ''
+                }`}
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.15em] text-muted">
@@ -133,19 +144,27 @@ export const RadioPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => void playRadio(st)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
-                      active && isPlaying
-                        ? 'border-accent bg-accent text-white'
-                        : 'border-ink text-ink hover:bg-ink hover:text-paper'
-                    }`}
-                  >
-                    <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{active && isPlaying ? 'EN DIRECTO' : 'SINTONIZAR'}</span>
-                  </button>
-                  <span className="font-mono text-[10px] text-muted uppercase">Radio Browser</span>
+                  {outOfService ? (
+                    <span className="inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] border border-hairline bg-surface text-muted cursor-not-allowed">
+                      FUERA DE SERVICIO
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void playRadio(st)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.14em] border transition-colors cursor-pointer ${
+                        active && isPlaying
+                          ? 'border-accent bg-accent text-white'
+                          : 'border-ink text-ink hover:bg-ink hover:text-paper'
+                      }`}
+                    >
+                      <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{active && isPlaying ? 'EN DIRECTO' : 'SINTONIZAR'}</span>
+                    </button>
+                  )}
+                  <span className="font-mono text-[10px] text-muted uppercase">
+                    {outOfService ? 'No disponible' : 'Señal verificada'}
+                  </span>
                 </div>
               </article>
             );

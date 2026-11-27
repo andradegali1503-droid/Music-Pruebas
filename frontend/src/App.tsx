@@ -110,8 +110,8 @@ export const App: React.FC = () => {
                   </h2>
                   <p className="text-base sm:text-lg text-muted max-w-2xl leading-relaxed">
                     {leadTrack
-                      ? `${leadTrack.artista}${leadTrack.album ? ` — ${leadTrack.album}` : ''}. Consolidado automáticamente desde ${leadTrack.fuentes.map((f) => f.proveedor).join(', ')} con puntuación editorial ${leadTrack.puntuacion.toFixed(1)}.`
-                      : 'Consulta múltiples archivos abiertos de audio, letras sincronizadas, radio en directo y agenda de conciertos desde una sola edición.'}
+                      ? `${leadTrack.artista}${leadTrack.album ? ` — ${leadTrack.album}` : ''}. Ficha editorial consolidada con fuentes verificadas, letra y enlaces oficiales.`
+                      : 'Descubre música, letras sincronizadas, radio en directo y agenda de conciertos en una edición digital sin ruido visual.'}
                   </p>
                 </div>
 
@@ -182,7 +182,7 @@ export const App: React.FC = () => {
                   Lecturas y escuchas sugeridas
                 </h3>
                 <p className="text-sm text-muted leading-relaxed">
-                  Explora búsquedas curadas para comprobar la fusión de fuentes, letras a doble columna y carátulas en alta resolución.
+                  Explora selecciones curadas para escuchar obras en directo, leer sus letras a doble columna y consultar las fichas completas.
                 </p>
               </div>
 

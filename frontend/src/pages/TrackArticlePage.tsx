@@ -19,7 +19,8 @@ function cleanLrc(synced?: string | null): string | null {
 }
 
 export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBack }) => {
-  const { playTrack, toggleFavorite, isFavorite, activeMedia, isPlaying } = usePlayer();
+  const { playTrack, toggleFavorite, isFavorite, activeMedia, isPlaying, isUnavailable } = usePlayer();
+  const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
 
   const [lyrics, setLyrics] = useState<LyricsResponse | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(true);
@@ -82,7 +83,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
         </button>
 
         <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted">
-          ARTÍCULO · EXPEDIENTE {track.id.toUpperCase()}
+          ARTÍCULO · FICHA EDITORIAL
         </span>
       </div>
 
@@ -108,7 +109,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2 font-mono text-xs uppercase tracking-[0.14em]">
-            {track.mejorFuente.audioUrl && (
+            {!outOfService ? (
               <button
                 type="button"
                 onClick={() => void playTrack(track)}
@@ -116,6 +117,10 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
               >
                 {isCurrent && isPlaying ? 'SONANDO AHORA' : 'REPRODUCIR PIEZA'}
               </button>
+            ) : (
+              <span className="px-5 py-2.5 border border-hairline bg-surface text-muted cursor-not-allowed">
+                AUDIO FUERA DE SERVICIO
+              </span>
             )}
 
             <button
@@ -139,8 +144,14 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
               <dd className="text-ink mt-0.5">{track.isrc || 'No asignado'}</dd>
             </div>
             <div>
-              <dt className="text-muted uppercase">Puntuación</dt>
-              <dd className="text-ink mt-0.5">{track.puntuacion.toFixed(1)} / 100</dd>
+              <dt className="text-muted uppercase">Audio</dt>
+              <dd className="text-ink mt-0.5">
+                {outOfService
+                  ? 'Fuera de servicio'
+                  : track.mejorFuente.tipoAudio === 'full'
+                    ? 'Obra completa'
+                    : 'Muestra 30 s'}
+              </dd>
             </div>
             <div>
               <dt className="text-muted uppercase">Fuentes</dt>

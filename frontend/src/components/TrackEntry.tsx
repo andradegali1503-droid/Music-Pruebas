@@ -18,16 +18,16 @@ function formatDuration(sec?: number): string {
 }
 
 export const TrackEntry: React.FC<TrackEntryProps> = ({ index, track, onPlay, onOpenArticle }) => {
-  const { activeMedia, isPlaying, toggleFavorite, isFavorite } = usePlayer();
+  const { activeMedia, isPlaying, toggleFavorite, isFavorite, isUnavailable } = usePlayer();
   const isCurrent = activeMedia?.kind === 'track' && activeMedia.id === track.id;
   const saved = isFavorite(track.id);
+  const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
 
-  const audioBadge =
-    track.mejorFuente.tipoAudio === 'full'
-      ? 'AUDIO COMPLETO'
-      : track.mejorFuente.tipoAudio === 'preview'
-        ? 'PREVIEW 30S'
-        : 'ENLACE EXTERNO';
+  const audioBadge = outOfService
+    ? 'FUERA DE SERVICIO'
+    : track.mejorFuente.tipoAudio === 'full'
+      ? 'OBRA COMPLETA'
+      : 'MUESTRA 30S';
 
   return (
     <article className="py-6 border-b border-hairline grid grid-cols-1 md:grid-cols-12 gap-5 items-start group">
@@ -94,12 +94,12 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({ index, track, onPlay, on
       <div className="md:col-span-3 flex flex-col md:items-end justify-between gap-3">
         <div className="font-mono text-[11px] text-muted md:text-right space-y-0.5">
           <div>DURACIÓN: {formatDuration(track.duracionSeg)}</div>
-          <div>ÍNDICE: {track.puntuacion.toFixed(1)} PTS</div>
+          <div>FUENTE: {track.mejorFuente.proveedor.toUpperCase()}</div>
           {track.isrc && <div>ISRC: {track.isrc}</div>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em]">
-          {track.mejorFuente.audioUrl ? (
+          {!outOfService ? (
             <button
               type="button"
               onClick={() => onPlay(track)}
@@ -112,15 +112,12 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({ index, track, onPlay, on
               {isCurrent && isPlaying ? 'SONANDO' : 'ESCUCHAR'}
             </button>
           ) : (
-            <a
-              href={track.mejorFuente.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 px-3 py-1.5 border border-hairline text-ink hover:border-ink transition-colors"
+            <span
+              title="Audio temporalmente fuera de servicio; puedes consultar la ficha completa"
+              className="px-3 py-1.5 border border-hairline text-muted bg-surface cursor-not-allowed"
             >
-              <span>FUENTE</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
+              FUERA DE SERVICIO
+            </span>
           )}
 
           <button

@@ -37,9 +37,9 @@ export const EditorialHeader: React.FC<EditorialHeaderProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-8 pt-4 pb-3">
         {/* Franja superior tipo periódico / revista */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3 text-[11px] font-mono uppercase tracking-[0.16em] text-muted">
-          <span>EDICIÓN DIGITAL · ARCHIVO SONORO UNIFICADO</span>
+          <span>EDICIÓN DIGITAL · REVISTA &amp; ARCHIVO MUSICAL</span>
           <div className="flex items-center gap-4">
-            <span className="hidden sm:inline">MULTI-FUENTE · SIN DUPLICADOS</span>
+            <span className="hidden sm:inline">CURADURÍA MULTI-FUENTE</span>
             <button
               type="button"
               onClick={toggleTheme}

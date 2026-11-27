@@ -66,6 +66,7 @@ export interface RadioStation {
   codec?: string;
   bitrate?: number;
   favicon?: string;
+  disponible: boolean;
   fuente: 'radiobrowser';
 }
 
