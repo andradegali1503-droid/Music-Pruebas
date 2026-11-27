@@ -20,29 +20,29 @@ Folio Sonoro **no es una aplicación de streaming ni un clon de reproductor**. E
 
 ## 2. Sistema Tipográfico
 
-- **Display / Titulares (`--font-serif`)**: `'Newsreader', Georgia, serif` — serif editorial cálida de lectura óptica, legible y amable tanto en escritorio como en pantallas móviles.
-- **Interfaz / Lectura (`--font-sans`)**: `'Inter', system-ui, sans-serif` — limpia, nítida y cómoda en tamaños pequeños de teléfono.
-- **Metadatos (`--font-mono`)**: `'JetBrains Mono', monospace` — numeración de secciones (`01`, `02`), ISRC, duración (`03:42`), proveedor y año.
+- **Display / Titulares (`font-serif` token)**: `'Space Grotesk', system-ui, sans-serif` — geométrica, expresiva, energética y moderna para un público juvenil.
+- **Interfaz / Lectura (`font-sans` token)**: `'Poppins', system-ui, sans-serif` — redondeada, amable, alegre y muy legible en pantallas móviles.
+- **Metadatos (`font-mono` token)**: `'JetBrains Mono', monospace` — numeración de secciones (`01`, `02`), ISRC, duración (`03:42`), proveedor y año.
 
 ---
 
-## 3. Tokens de Color (Contraste WCAG AA ≥ 4.5:1)
+## 3. Tokens de Color (Alegre & Juvenil, Contraste WCAG AA ≥ 4.5:1)
 
-### Modo Claro (Papel Cálido)
-- `--bg-paper`: `#F7F3EB` (fondo principal crema/hueso)
-- `--bg-surface`: `#EFE9DD` (bloques destacados y cabeceras de sección)
-- `--text-ink`: `#141311` (tinta principal, contraste > 14:1 sobre `#F7F3EB`)
-- `--text-muted`: `#56524A` (metadatos y pies de foto, contraste > 6.3:1)
-- `--border-hairline`: `#D4CCC0` (líneas divisorias de 1px)
-- `--accent-ink`: `#B8331C` (rojo tinta / naranja quemado; contraste > 5.2:1 sobre `#F7F3EB`)
+### Modo Claro (Luminoso & Cálido)
+- `--bg-paper`: `#FFFDF8` (fondo principal blanco cálido)
+- `--bg-surface`: `#FFF1E6` (melocotón suave alegre)
+- `--text-ink`: `#1A1B38` (índigo profundo)
+- `--text-muted`: `#55587A` (índigo medio legible)
+- `--border-hairline`: `#F1DFD1`
+- `--accent-ink`: `#D9381E` (coral vibrante con contraste AA sobre claro)
 
-### Modo Oscuro (Tinta Nocturna)
-- `--bg-paper`: `#11100E`
-- `--bg-surface`: `#1B1916`
-- `--text-ink`: `#F2ECE1` (contraste > 14:1)
-- `--text-muted`: `#B2AA9C` (contraste > 7.1:1)
-- `--border-hairline`: `#2F2B25`
-- `--accent-ink`: `#E25B41` (contraste > 5.0:1 sobre `#11100E`)
+### Modo Oscuro (Índigo Eléctrico)
+- `--bg-paper`: `#101226`
+- `--bg-surface`: `#1B1F3B`
+- `--text-ink`: `#F8FAFC`
+- `--text-muted`: `#A8B0D3`
+- `--border-hairline`: `#2C325A`
+- `--accent-ink`: `#FF6B4A` (coral brillante)
 
 ---
 
