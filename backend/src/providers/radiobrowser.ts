@@ -32,6 +32,36 @@ export class RadioBrowserProvider {
     return this.resilience.getHealth(this.isEnabled());
   }
 
+  private cachedHosts: string[] | null = null;
+
+  private async discoverHosts(signal: AbortSignal): Promise<string[]> {
+    if (this.cachedHosts && this.cachedHosts.length > 0) return this.cachedHosts;
+    try {
+      const res = await fetch('https://all.api.radio-browser.info/json/servers', {
+        signal,
+        headers: { 'User-Agent': env.MUSICBRAINZ_USER_AGENT },
+      });
+      if (res.ok) {
+        const servers = (await res.json()) as Array<{ name?: string }>;
+        const unique = Array.from(
+          new Set(
+            servers
+              .map((s) => s.name?.trim())
+              .filter((n): n is string => Boolean(n))
+              .map((n) => `https://${n}`),
+          ),
+        ).slice(0, 4);
+        if (unique.length > 0) {
+          this.cachedHosts = unique;
+          return unique;
+        }
+      }
+    } catch {
+      // Fallback a nodos conocidos si el descubrimiento falla
+    }
+    return ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
+  }
+
   async searchStations(params: {
     genre?: string;
     country?: string;
@@ -46,12 +76,8 @@ export class RadioBrowserProvider {
     if (params.genre) query.set('tag', params.genre.trim().toLowerCase());
     if (params.country) query.set('countrycode', params.country.trim().toUpperCase());
 
-    const hosts = [
-      'https://de1.api.radio-browser.info',
-      'https://nl1.api.radio-browser.info',
-    ];
-
     const list = await this.resilience.execute(async (signal) => {
+      const hosts = await this.discoverHosts(signal);
       let lastErr: unknown;
       for (const host of hosts) {
         try {

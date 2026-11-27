@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:providers": "tsx src/scripts/checkProviders.ts"
   },
   "dependencies": {
     "@fastify/compress": "^8.0.1",

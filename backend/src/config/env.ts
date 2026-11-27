@@ -35,6 +35,8 @@ const envSchema = z.object({
   MUSIXMATCH_API_KEY: z.string().optional().default(''),
   DISCOGS_TOKEN: z.string().optional().default(''),
   BANDSINTOWN_APP_ID: z.string().optional().default(''),
+  TICKETMASTER_API_KEY: z.string().optional().default(''),
+  SONGLINK_API_KEY: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);

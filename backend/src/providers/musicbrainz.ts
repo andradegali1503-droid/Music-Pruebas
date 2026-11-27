@@ -10,7 +10,7 @@ interface MusicBrainzRecording {
   isrcs?: string[];
   'first-release-date'?: string;
   'artist-credit'?: Array<{ name?: string; artist?: { name?: string } }>;
-  releases?: Array<{ title?: string; date?: string }>;
+  releases?: Array<{ id?: string; title?: string; date?: string }>;
   tags?: Array<{ name: string; count?: number }>;
 }
 

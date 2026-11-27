@@ -11,7 +11,8 @@ export interface ScorerWeights {
 export const DEFAULT_SCORER_WEIGHTS: ScorerWeights = {
   audioType: {
     full: 45,
-    preview: 28,
+    stream: 35,
+    preview: 26,
     link: 8,
   },
   qualityWeight: 0.2, // hasta 20 pts (calidad 0..100)
@@ -24,16 +25,21 @@ export const PROVIDER_RELIABILITY: Record<ProviderName, number> = {
   deezer: 0.92,
   itunes: 0.91,
   audius: 0.9,
+  internetarchive: 0.87,
+  ccmixter: 0.85,
   jamendo: 0.94,
   musicbrainz: 0.88,
+  coverartarchive: 0.88,
   lrclib: 0.85,
   radiobrowser: 0.86,
+  somafm: 0.93,
   songlink: 0.89,
   lastfm: 0.84,
   discogs: 0.87,
   genius: 0.82,
   musixmatch: 0.8,
   bandsintown: 0.83,
+  ticketmaster: 0.88,
 };
 
 /**

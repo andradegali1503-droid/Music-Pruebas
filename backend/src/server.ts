@@ -6,10 +6,13 @@ import Fastify from 'fastify';
 import { env } from './config/env.js';
 import { TrackAggregator } from './core/aggregator.js';
 import { AudiusProvider } from './providers/audius.js';
+import { CcMixterProvider } from './providers/ccmixter.js';
+import { CoverArtArchiveProvider } from './providers/coverartarchive.js';
 import { DeezerProvider } from './providers/deezer.js';
 import { DiscogsProvider } from './providers/discogs.js';
 import { EventsProvider } from './providers/events.js';
 import { GeniusProvider } from './providers/genius.js';
+import { InternetArchiveProvider } from './providers/internetarchive.js';
 import { ItunesProvider } from './providers/itunes.js';
 import { JamendoProvider } from './providers/jamendo.js';
 import { LastfmProvider } from './providers/lastfm.js';
@@ -17,6 +20,7 @@ import { LrclibProvider } from './providers/lrclib.js';
 import { MusicBrainzProvider } from './providers/musicbrainz.js';
 import { MusixmatchProvider } from './providers/musixmatch.js';
 import { RadioBrowserProvider } from './providers/radiobrowser.js';
+import { SomaFmProvider } from './providers/somafm.js';
 import { SonglinkProvider } from './providers/songlink.js';
 import { registerEventsRoutes } from './routes/events.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -60,9 +64,13 @@ export async function buildApp() {
   const deezer = new DeezerProvider();
   const itunes = new ItunesProvider();
   const audius = new AudiusProvider();
+  const internetArchive = new InternetArchiveProvider();
+  const ccMixter = new CcMixterProvider();
   const musicBrainz = new MusicBrainzProvider();
+  const coverArtArchive = new CoverArtArchiveProvider();
   const lrclib = new LrclibProvider();
   const radioBrowser = new RadioBrowserProvider();
+  const somaFm = new SomaFmProvider();
   const songlink = new SonglinkProvider();
   const eventsProvider = new EventsProvider();
 
@@ -73,7 +81,18 @@ export async function buildApp() {
   const genius = new GeniusProvider();
   const musixmatch = new MusixmatchProvider();
 
-  const searchProviders = [deezer, itunes, audius, jamendo, musicBrainz, lrclib, lastfm, discogs];
+  const searchProviders = [
+    deezer,
+    itunes,
+    audius,
+    internetArchive,
+    ccMixter,
+    jamendo,
+    musicBrainz,
+    lrclib,
+    lastfm,
+    discogs,
+  ];
   const aggregator = new TrackAggregator(searchProviders);
 
   registerHealthRoutes(app, {
@@ -81,9 +100,13 @@ export async function buildApp() {
       deezer.getHealth(),
       itunes.getHealth(),
       audius.getHealth(),
+      internetArchive.getHealth(),
+      ccMixter.getHealth(),
       musicBrainz.getHealth(),
+      coverArtArchive.getHealth(),
       lrclib.getHealth(),
       radioBrowser.getHealth(),
+      somaFm.getHealth(),
       songlink.getHealth(),
       jamendo.getHealth(),
       lastfm.getHealth(),
@@ -97,7 +120,7 @@ export async function buildApp() {
   registerSearchRoutes(app, aggregator);
   registerTrackRoutes(app, aggregator);
   registerLyricsRoutes(app, { lrclib, musixmatch, genius });
-  registerRadioRoutes(app, radioBrowser);
+  registerRadioRoutes(app, radioBrowser, somaFm);
   registerEventsRoutes(app, eventsProvider);
   registerLinksRoutes(app, songlink, aggregator);
 

@@ -27,9 +27,27 @@ interface BandsintownEventRaw {
   };
 }
 
+interface TicketmasterEventRaw {
+  id: string;
+  name?: string;
+  url?: string;
+  dates?: { start?: { localDate?: string } };
+  _embedded?: {
+    venues?: Array<{
+      name?: string;
+      city?: { name?: string };
+      country?: { name?: string };
+    }>;
+  };
+}
+
 export class EventsProvider {
   readonly name = 'bandsintown' as const;
   private readonly bandsintownResilience = new ProviderResilience('bandsintown', {
+    timeoutMs: env.PROVIDER_TIMEOUT_MS,
+    minIntervalMs: 250,
+  });
+  private readonly ticketmasterResilience = new ProviderResilience('ticketmaster', {
     timeoutMs: env.PROVIDER_TIMEOUT_MS,
     minIntervalMs: 250,
   });
@@ -39,7 +57,7 @@ export class EventsProvider {
   });
 
   hasApiKey(): boolean {
-    return Boolean(env.BANDSINTOWN_APP_ID);
+    return Boolean(env.BANDSINTOWN_APP_ID || env.TICKETMASTER_API_KEY);
   }
 
   getHealth(): ProviderHealth {
@@ -47,7 +65,31 @@ export class EventsProvider {
   }
 
   async getArtistEvents(artist: string): Promise<{ eventos: ConcertEvent[]; fuente: string }> {
-    if (this.hasApiKey()) {
+    if (env.TICKETMASTER_API_KEY) {
+      const tmUrl = `https://app.ticketmaster.com/discovery/v2/events.json?keyword=${encodeURIComponent(artist)}&classificationName=music&size=10&apikey=${encodeURIComponent(env.TICKETMASTER_API_KEY)}`;
+      const data = await this.ticketmasterResilience.execute(async (signal) => {
+        const res = await fetch(tmUrl, { signal });
+        if (!res.ok) throw new Error(`Ticketmaster HTTP ${res.status}`);
+        return (await res.json()) as { _embedded?: { events?: TicketmasterEventRaw[] } };
+      });
+      const eventos: ConcertEvent[] = (data._embedded?.events ?? []).map((ev) => {
+        const venue = ev._embedded?.venues?.[0];
+        return {
+          id: ev.id,
+          artista: artist,
+          titulo: ev.name || `${artist} en directo`,
+          fecha: ev.dates?.start?.localDate || 'Fecha por confirmar',
+          recinto: venue?.name || 'Recinto por confirmar',
+          ciudad: venue?.city?.name || '',
+          pais: venue?.country?.name || '',
+          url: ev.url,
+          fuente: 'ticketmaster',
+        };
+      });
+      return { eventos, fuente: 'ticketmaster' };
+    }
+
+    if (env.BANDSINTOWN_APP_ID) {
       const url = `https://rest.bandsintown.com/artists/${encodeURIComponent(artist)}/events?app_id=${encodeURIComponent(env.BANDSINTOWN_APP_ID)}`;
       const raw = await this.bandsintownResilience.execute(async (signal) => {
         const res = await fetch(url, { signal });
