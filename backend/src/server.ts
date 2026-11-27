@@ -5,10 +5,12 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify from 'fastify';
 import { env } from './config/env.js';
 import { TrackAggregator } from './core/aggregator.js';
+import { AudiusProvider } from './providers/audius.js';
 import { DeezerProvider } from './providers/deezer.js';
 import { DiscogsProvider } from './providers/discogs.js';
 import { EventsProvider } from './providers/events.js';
 import { GeniusProvider } from './providers/genius.js';
+import { ItunesProvider } from './providers/itunes.js';
 import { JamendoProvider } from './providers/jamendo.js';
 import { LastfmProvider } from './providers/lastfm.js';
 import { LrclibProvider } from './providers/lrclib.js';
@@ -56,6 +58,8 @@ export async function buildApp() {
 
   // Proveedores Fase 1 & 4 (sin clave)
   const deezer = new DeezerProvider();
+  const itunes = new ItunesProvider();
+  const audius = new AudiusProvider();
   const musicBrainz = new MusicBrainzProvider();
   const lrclib = new LrclibProvider();
   const radioBrowser = new RadioBrowserProvider();
@@ -69,12 +73,14 @@ export async function buildApp() {
   const genius = new GeniusProvider();
   const musixmatch = new MusixmatchProvider();
 
-  const searchProviders = [deezer, jamendo, musicBrainz, lrclib, lastfm, discogs];
+  const searchProviders = [deezer, itunes, audius, jamendo, musicBrainz, lrclib, lastfm, discogs];
   const aggregator = new TrackAggregator(searchProviders);
 
   registerHealthRoutes(app, {
     getProvidersHealth: () => [
       deezer.getHealth(),
+      itunes.getHealth(),
+      audius.getHealth(),
       musicBrainz.getHealth(),
       lrclib.getHealth(),
       radioBrowser.getHealth(),

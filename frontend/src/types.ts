@@ -1,5 +1,7 @@
 export type ProviderName =
   | 'deezer'
+  | 'itunes'
+  | 'audius'
   | 'musicbrainz'
   | 'lrclib'
   | 'radiobrowser'

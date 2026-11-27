@@ -70,6 +70,11 @@ export class RadioBrowserProvider {
 
     return (list ?? [])
       .filter((s) => Boolean(s.url_resolved || s.url))
+      .sort((a, b) => {
+        const aHttps = (a.url_resolved || a.url).startsWith('https://') ? 1 : 0;
+        const bHttps = (b.url_resolved || b.url).startsWith('https://') ? 1 : 0;
+        return bHttps - aHttps;
+      })
       .map((s) => ({
         id: s.stationuuid,
         nombre: s.name?.trim() || 'Emisora sin nombre',

@@ -22,6 +22,8 @@ export const DEFAULT_SCORER_WEIGHTS: ScorerWeights = {
 
 export const PROVIDER_RELIABILITY: Record<ProviderName, number> = {
   deezer: 0.92,
+  itunes: 0.91,
+  audius: 0.9,
   jamendo: 0.94,
   musicbrainz: 0.88,
   lrclib: 0.85,
