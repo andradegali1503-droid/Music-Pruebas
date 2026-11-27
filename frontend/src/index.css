@@ -5,11 +5,11 @@
 @tailwind utilities;
 
 body {
-  font-family: 'Poppins', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   background-color: var(--bg-paper);
   color: var(--text-ink);
   -webkit-tap-highlight-color: transparent;
-  transition: background-color 180ms ease-out, color 180ms ease-out;
+  transition: background-color 200ms ease-out, color 200ms ease-out;
 }
 
 .pb-safe {
@@ -17,7 +17,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent-ink);
+  outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
 

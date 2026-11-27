@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, Calendar, ExternalLink, ListPlus } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, Bookmark, Calendar, ExternalLink, ListPlus, Pause, Play } from 'lucide-react';
+import { Badge, Button, Eyebrow, SurfaceCard } from '../components/ui/Primitives';
 import { extractCoverTint } from '../design-tokens/coverColor';
 import { getArtistEvents, getLyrics, getPlatformLinks } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
@@ -10,19 +11,44 @@ interface TrackArticlePageProps {
   onBack: () => void;
 }
 
-function cleanLrc(synced?: string | null): string | null {
-  if (!synced) return null;
-  return synced
-    .split('\n')
-    .map((line) => line.replace(/\[\d{2}:\d{2}(?:\.\d{2,3})?\]/g, '').trim())
-    .filter(Boolean)
-    .join('\n');
+interface LrcLine {
+  timeSec: number;
+  text: string;
+}
+
+function parseLrc(synced?: string | null): LrcLine[] {
+  if (!synced) return [];
+  const lines: LrcLine[] = [];
+  for (const raw of synced.split('\n')) {
+    const match = raw.match(/^\[(\d{2}):(\d{2})(?:\.(\d{2,3}))?\](.*)$/);
+    if (!match) continue;
+    const min = Number.parseInt(match[1], 10);
+    const sec = Number.parseInt(match[2], 10);
+    const frac = match[3] ? Number.parseInt(match[3].padEnd(3, '0'), 10) / 1000 : 0;
+    const text = match[4].trim();
+    if (text) {
+      lines.push({ timeSec: min * 60 + sec + frac, text });
+    }
+  }
+  return lines;
 }
 
 export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBack }) => {
-  const { playTrack, addToQueue, toggleFavorite, isFavorite, activeMedia, isPlaying, isUnavailable } = usePlayer();
+  const {
+    playTrack,
+    togglePlayPause,
+    seek,
+    currentTime,
+    addToQueue,
+    toggleFavorite,
+    isFavorite,
+    activeMedia,
+    isPlaying,
+    isUnavailable,
+  } = usePlayer();
+
   const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
-  const [tint, setTint] = useState('rgba(192, 57, 32, 0.06)');
+  const [tint, setTint] = useState('rgba(201, 51, 20, 0.08)');
   const [queuedFeedback, setQueuedFeedback] = useState(false);
 
   useEffect(() => {
@@ -61,9 +87,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
 
     getPlatformLinks(track.id, track.mejorFuente.url, controller.signal)
       .then((res) => setLinks(res.links))
-      .catch(() => {
-        // Las notas al margen son opcionales si Songlink no indexa la pista
-      });
+      .catch(() => {});
 
     setEventsLoading(true);
     getArtistEvents(track.artista, controller.signal)
@@ -80,102 +104,99 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
 
   const saved = isFavorite(track.id);
   const isCurrent = activeMedia?.kind === 'track' && activeMedia.id === track.id;
-  const displayLyrics = lyrics?.plainLyrics || cleanLrc(lyrics?.syncedLyrics);
+  const syncedLines = useMemo(() => parseLrc(lyrics?.syncedLyrics), [lyrics?.syncedLyrics]);
+
+  const activeLineIdx = useMemo(() => {
+    if (!isCurrent || syncedLines.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < syncedLines.length; i++) {
+      if (currentTime >= syncedLines[i].timeSec) idx = i;
+      else break;
+    }
+    return idx;
+  }, [isCurrent, currentTime, syncedLines]);
 
   return (
     <section aria-labelledby="article-title" className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
-      {/* Navegación de regreso */}
       <div className="mb-6 flex items-center justify-between border-b border-hairline pb-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.15em] text-muted hover:text-ink transition-colors cursor-pointer"
-        >
+        <Button variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>Volver al índice</span>
-        </button>
+          <span>Volver</span>
+        </Button>
 
-        <span className="font-mono text-[11px] uppercase tracking-[0.15em] text-muted">
-          ARTÍCULO · FICHA EDITORIAL
-        </span>
+        <Eyebrow tone="muted">Ficha de obra</Eyebrow>
       </div>
 
       {/* Cabecera de artículo con tinte suave de carátula */}
-      <header
+      <SurfaceCard
         style={{ backgroundImage: `linear-gradient(135deg, ${tint}, transparent 70%)` }}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-5 sm:p-8 rounded-2xl border border-hairline"
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-5 sm:p-8"
       >
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
-              <span>{track.mejorFuente.proveedor}</span>
-              <span>·</span>
-              <span>{track.mejorFuente.tipoAudio === 'full' ? 'Audio completo' : track.mejorFuente.tipoAudio === 'preview' ? 'Preview 30 s' : 'Referencia externa'}</span>
-              {track.anio && <span>· {track.anio}</span>}
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={outOfService ? 'muted' : track.mejorFuente.tipoAudio === 'full' ? 'studio' : 'accent'}>
+                {track.mejorFuente.proveedor} · {outOfService ? 'Fuera de servicio' : track.mejorFuente.tipoAudio === 'full' ? 'Obra completa' : 'Muestra 30 s'}
+              </Badge>
+              {track.anio && <span className="text-xs text-muted">· {track.anio}</span>}
             </div>
 
-            <h2 id="article-title" className="font-serif text-4xl sm:text-6xl font-bold tracking-tight leading-[1.03] text-ink">
+            <h2 id="article-title" className="font-display text-h2 sm:text-display font-bold text-ink">
               {track.titulo}
             </h2>
 
-            <p className="text-xl sm:text-2xl text-ink/85 font-light">
+            <p className="text-lg sm:text-2xl text-ink/85">
               {track.artista}
               {track.album ? <span className="text-muted"> — {track.album}</span> : null}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2 font-mono text-xs uppercase tracking-[0.14em]">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2">
             {!outOfService ? (
-              <button
-                type="button"
-                onClick={() => void playTrack(track)}
-                className="px-5 py-2.5 bg-ink text-paper hover:bg-accent hover:text-white transition-colors cursor-pointer"
+              <Button
+                variant="primary"
+                size="lg"
+                active={isCurrent && isPlaying}
+                onClick={() => (isCurrent ? void togglePlayPause() : void playTrack(track))}
               >
-                {isCurrent && isPlaying ? 'SONANDO AHORA' : 'REPRODUCIR PIEZA'}
-              </button>
+                {isCurrent && isPlaying ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                <span>{isCurrent && isPlaying ? 'Sonando ahora' : 'Escuchar obra'}</span>
+              </Button>
             ) : (
-              <span className="px-5 py-2.5 border border-hairline bg-surface text-muted cursor-not-allowed">
-                AUDIO FUERA DE SERVICIO
-              </span>
+              <Button variant="secondary" size="lg" disabled>
+                Audio fuera de servicio
+              </Button>
             )}
 
             {!outOfService && (
-              <button
-                type="button"
+              <Button
+                variant="secondary"
+                size="lg"
                 onClick={() => {
                   addToQueue(track);
                   setQueuedFeedback(true);
                   setTimeout(() => setQueuedFeedback(false), 1800);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-hairline text-ink hover:border-ink transition-colors cursor-pointer"
               >
-                <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{queuedFeedback ? 'AÑADIDA A LA COLA' : 'A LA COLA'}</span>
-              </button>
+                <ListPlus className="w-4 h-4" aria-hidden="true" />
+                <span>{queuedFeedback ? 'Añadida a la cola' : 'A la cola'}</span>
+              </Button>
             )}
 
-            <button
-              type="button"
-              onClick={() => toggleFavorite(track)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 border transition-colors cursor-pointer ${
-                saved
-                  ? 'border-accent text-accent bg-surface'
-                  : 'border-ink text-ink hover:bg-surface'
-              }`}
-            >
-              <Bookmark className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{saved ? 'EN MI ARCHIVO' : 'GUARDAR EN ARCHIVO'}</span>
-            </button>
+            <Button variant="secondary" size="lg" active={saved} onClick={() => toggleFavorite(track)}>
+              <Bookmark className="w-4 h-4" aria-hidden="true" />
+              <span>{saved ? 'En Mi archivo' : 'Guardar'}</span>
+            </Button>
           </div>
 
           {/* Créditos y fuentes */}
-          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-hairline font-mono text-[11px]">
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-hairline text-xs">
             <div>
-              <dt className="text-muted uppercase">ISRC</dt>
-              <dd className="text-ink mt-0.5">{track.isrc || 'No asignado'}</dd>
+              <dt className="text-muted font-medium">ISRC</dt>
+              <dd className="text-ink font-mono mt-0.5">{track.isrc || 'No asignado'}</dd>
             </div>
             <div>
-              <dt className="text-muted uppercase">Audio</dt>
+              <dt className="text-muted font-medium">Audio</dt>
               <dd className="text-ink mt-0.5">
                 {outOfService
                   ? 'Fuera de servicio'
@@ -185,20 +206,20 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
               </dd>
             </div>
             <div>
-              <dt className="text-muted uppercase">Fuentes</dt>
+              <dt className="text-muted font-medium">Fuentes</dt>
               <dd className="text-ink mt-0.5">{track.fuentes.map((f) => f.proveedor).join(', ')}</dd>
             </div>
             <div>
-              <dt className="text-muted uppercase">Licencia</dt>
+              <dt className="text-muted font-medium">Licencia</dt>
               <dd className="text-ink mt-0.5">{track.mejorFuente.licencia || 'Estándar'}</dd>
             </div>
           </dl>
         </div>
 
-        {/* Carátula grande recortada con pie de foto */}
+        {/* Carátula grande */}
         <figure className="lg:col-span-5">
           {track.caratula ? (
-            <div className="border border-hairline overflow-hidden bg-surface aspect-[4/3]">
+            <div className="border border-hairline rounded-media overflow-hidden bg-surface aspect-[4/3]">
               <img
                 src={track.caratula}
                 alt={`Carátula oficial de ${track.titulo}`}
@@ -206,83 +227,114 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
               />
             </div>
           ) : (
-            <div className="border border-hairline bg-surface aspect-[4/3] flex items-center justify-center font-mono text-xs uppercase tracking-widest text-muted">
-              SIN ARCHIVO GRÁFICO
+            <div className="border border-hairline rounded-media bg-surface aspect-[4/3] flex items-center justify-center text-xs text-muted">
+              Sin carátula disponible
             </div>
           )}
-          <figcaption className="mt-2 font-mono text-[11px] text-muted flex justify-between">
-            <span>FIG. 01 — {track.album || track.titulo}</span>
-            <span>FUENTE: {track.mejorFuente.proveedor.toUpperCase()}</span>
+          <figcaption className="mt-2 text-xs text-muted flex justify-between">
+            <span>{track.album || track.titulo}</span>
+            <span>Fuente: {track.mejorFuente.proveedor}</span>
           </figcaption>
         </figure>
-      </header>
+      </SurfaceCard>
 
-      {/* Cuerpo del artículo: Letra a doble columna + Notas al margen */}
+      {/* Cuerpo del artículo: Letra sincronizada / doble columna + Notas al margen */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pt-10">
-        {/* Columna principal: Letra */}
         <div className="lg:col-span-8">
           <div className="flex items-baseline justify-between border-b border-hairline pb-3 mb-6">
-            <h3 className="font-mono text-xs uppercase tracking-[0.18em] text-ink">
-              01 · Letra &amp; Transcripción
-            </h3>
+            <Eyebrow tone="muted">Letra y transcripción</Eyebrow>
             {lyrics && (
-              <span className="font-mono text-[11px] text-muted uppercase">
-                Fuente: {lyrics.fuente}
+              <span className="text-xs text-muted">
+                Fuente: {lyrics.fuente} {syncedLines.length > 0 ? '· Sincronizada' : ''}
               </span>
             )}
           </div>
 
           {lyricsLoading ? (
-            <p className="font-mono text-xs text-muted py-6">Consultando archivo de letras…</p>
+            <p className="text-xs text-muted py-6">Consultando archivo de letras…</p>
           ) : lyricsError ? (
             <p className="text-sm text-muted italic py-4">
               {lyricsError}. No se dispone de transcripción verificada para esta obra.
             </p>
           ) : lyrics?.instrumental ? (
-            <p className="font-serif italic text-lg text-muted py-4">
+            <p className="font-sans italic text-lg text-muted py-4">
               Pieza catalogada como instrumental.
             </p>
           ) : lyrics && !lyrics.completaPermitida ? (
-            <div className="p-5 border border-hairline bg-surface space-y-2">
+            <SurfaceCard className="p-5 rounded-media space-y-2">
               <p className="text-sm text-ink">
-                Por restricciones de licencia del proveedor ({lyrics.fuente}), la letra completa no se reproduce en este archivo.
+                Por restricciones de licencia del proveedor ({lyrics.fuente}), la letra completa no se reproduce aquí.
               </p>
               {lyrics.urlFuente && (
                 <a
                   href={lyrics.urlFuente}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-wider text-accent hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
                 >
                   <span>Leer en {lyrics.fuente}</span>
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 </a>
               )}
+            </SurfaceCard>
+          ) : syncedLines.length > 0 ? (
+            <div className="space-y-1.5 max-w-2xl">
+              {syncedLines.map((line, i) => {
+                const isActive = i === activeLineIdx;
+                if (outOfService) {
+                  return (
+                    <p
+                      key={`${line.timeSec}-${i}`}
+                      className="px-3 py-1.5 text-ink/85 text-sm sm:text-base"
+                    >
+                      {line.text}
+                    </p>
+                  );
+                }
+                return (
+                  <button
+                    key={`${line.timeSec}-${i}`}
+                    type="button"
+                    onClick={() => {
+                      if (isCurrent) {
+                        seek(line.timeSec);
+                      } else {
+                        void playTrack(track).then(() => seek(line.timeSec));
+                      }
+                    }}
+                    className={`block w-full text-left px-3 py-1.5 rounded-media transition-colors cursor-pointer hover:bg-surface/70 ${
+                      isActive
+                        ? 'bg-accent/15 text-accent font-semibold text-base sm:text-lg'
+                        : 'text-ink/85 text-sm sm:text-base'
+                    }`}
+                  >
+                    {line.text}
+                  </button>
+                );
+              })}
             </div>
-          ) : displayLyrics ? (
+          ) : lyrics?.plainLyrics ? (
             <div className="md:columns-2 md:gap-10 text-sm sm:text-base leading-relaxed whitespace-pre-line text-ink/90">
-              {displayLyrics}
+              {lyrics.plainLyrics}
             </div>
           ) : (
             <p className="text-sm text-muted italic">Sin texto disponible.</p>
           )}
         </div>
 
-        {/* Notas al margen: Otras plataformas + Agenda de conciertos */}
         <aside className="lg:col-span-4 space-y-8 border-t lg:border-t-0 lg:border-l border-hairline pt-8 lg:pt-0 lg:pl-8">
-          {/* Notas al margen: Plataformas */}
           <div>
-            <h3 className="font-mono text-xs uppercase tracking-[0.18em] text-ink border-b border-hairline pb-2 mb-4">
-              02 · Notas al margen (Enlaces)
-            </h3>
-            <ul className="space-y-2 font-mono text-xs">
+            <Eyebrow tone="muted" className="block border-b border-hairline pb-2 mb-4">
+              Notas al margen (Enlaces)
+            </Eyebrow>
+            <ul className="space-y-2 text-xs font-medium">
               {track.fuentes.map((f) => (
                 <li key={`${f.proveedor}-${f.idExterno}`}>
                   <a
                     href={f.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="flex items-center justify-between py-1.5 border-b border-hairline/60 hover:text-accent transition-colors"
+                    className="flex items-center justify-between py-2 border-b border-hairline/60 hover:text-accent transition-colors"
                   >
                     <span className="uppercase">{f.proveedor}</span>
                     <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -298,7 +350,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
                         href={info.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="flex items-center justify-between py-1.5 border-b border-hairline/60 hover:text-accent transition-colors"
+                        className="flex items-center justify-between py-2 border-b border-hairline/60 hover:text-accent transition-colors"
                       >
                         <span className="uppercase">{platform}</span>
                         <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -308,14 +360,13 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
             </ul>
           </div>
 
-          {/* Agenda de conciertos */}
           <div>
-            <h3 className="font-mono text-xs uppercase tracking-[0.18em] text-ink border-b border-hairline pb-2 mb-4 flex items-center gap-2">
+            <div className="border-b border-hairline pb-2 mb-4 flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
-              <span>03 · Agenda de directos</span>
-            </h3>
+              <Eyebrow tone="muted">Agenda de directos</Eyebrow>
+            </div>
             {eventsLoading ? (
-              <p className="font-mono text-xs text-muted">Consultando agenda…</p>
+              <p className="text-xs text-muted">Consultando agenda…</p>
             ) : events.length === 0 ? (
               <p className="text-xs text-muted italic">
                 Sin fechas próximas registradas para {track.artista}.
@@ -327,18 +378,18 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
                     <div className="font-mono text-[10px] uppercase text-accent">
                       {ev.fecha} · {ev.fuente}
                     </div>
-                    <div className="font-medium text-ink">{ev.recinto}</div>
+                    <div className="font-semibold text-ink">{ev.recinto}</div>
                     <div className="text-muted">
-                      {ev.ciudad}, {ev.pais}
+                      {ev.ciudad}{ev.pais ? `, ${ev.pais}` : ''}
                     </div>
                     {ev.url && (
                       <a
                         href={ev.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 font-mono text-[10px] uppercase text-ink hover:text-accent"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink hover:text-accent"
                       >
-                        <span>Ficha</span>
+                        <span>Ver ficha</span>
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     )}

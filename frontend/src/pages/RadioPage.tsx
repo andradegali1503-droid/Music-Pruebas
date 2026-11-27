@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Radio as RadioIcon, RotateCcw } from 'lucide-react';
+import { Pause, Radio as RadioIcon, RotateCcw } from 'lucide-react';
 import { RadioGridSkeleton } from '../components/EditorialSkeletons';
+import { Badge, Button, Chip, Eyebrow, SurfaceCard } from '../components/ui/Primitives';
 import { getRadioStations } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
 import type { RadioStation } from '../types';
@@ -25,7 +26,7 @@ const COUNTRIES = [
 ];
 
 export const RadioPage: React.FC = () => {
-  const { playRadio, activeMedia, isPlaying, isUnavailable } = usePlayer();
+  const { playRadio, togglePlayPause, activeMedia, isPlaying, isUnavailable } = usePlayer();
   const [genre, setGenre] = useState('jazz');
   const [country, setCountry] = useState('');
   const [stations, setStations] = useState<RadioStation[]>([]);
@@ -58,18 +59,16 @@ export const RadioPage: React.FC = () => {
     <section aria-labelledby="radio-heading" className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
       <div className="border-b border-hairline pb-6 mb-6 flex flex-col md:flex-row md:items-end justify-between gap-5">
         <div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-            03 · Radiodifusión en directo
-          </span>
-          <h2 id="radio-heading" className="font-serif text-3xl sm:text-5xl font-semibold text-ink mt-1">
+          <Eyebrow tone="studio">Radiodifusión en directo</Eyebrow>
+          <h2 id="radio-heading" className="font-display text-h2 font-bold text-ink mt-1">
             En el aire
           </h2>
           <p className="text-sm sm:text-base text-muted mt-2 max-w-2xl">
-            Emisoras en directo verificadas en tiempo real. Las que no responden se muestran temporalmente fuera de servicio.
+            Emisoras independientes y públicas verificadas en tiempo real.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 font-sans text-sm">
+        <div className="flex flex-wrap items-center gap-3 text-sm">
           <label htmlFor="radio-country" className="sr-only">
             Filtrar por país
           </label>
@@ -77,7 +76,7 @@ export const RadioPage: React.FC = () => {
             id="radio-country"
             value={country}
             onChange={(e) => setCountry(e.target.value)}
-            className="min-h-[42px] rounded-full bg-surface border border-hairline px-4 py-2 text-ink focus:border-accent"
+            className="min-h-[42px] rounded-full bg-elevated border border-hairline px-4 py-2 text-ink focus:border-accent"
           >
             {COUNTRIES.map((c) => (
               <option key={c.code} value={c.code}>
@@ -88,42 +87,25 @@ export const RadioPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filtros de género táctiles */}
+      {/* Filtros de género con componente Chip unificado */}
       <div className="flex flex-wrap gap-2 mb-8" role="group" aria-label="Filtrar emisoras por género">
-        {GENRES.map((g) => {
-          const selected = genre === g.id;
-          return (
-            <button
-              key={g.id}
-              type="button"
-              onClick={() => setGenre(g.id)}
-              aria-pressed={selected}
-              className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                selected
-                  ? 'border-ink bg-ink text-paper'
-                  : 'border-hairline bg-surface/50 text-muted hover:text-ink hover:border-ink'
-              }`}
-            >
-              {g.label}
-            </button>
-          );
-        })}
+        {GENRES.map((g) => (
+          <Chip key={g.id} selected={genre === g.id} onClick={() => setGenre(g.id)}>
+            {g.label}
+          </Chip>
+        ))}
       </div>
 
       {loading ? (
         <RadioGridSkeleton count={6} />
       ) : error ? (
-        <div role="alert" className="p-5 rounded-2xl border border-accent bg-surface text-sm text-ink flex flex-wrap items-center justify-between gap-4">
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => loadStations()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-ink text-paper text-xs font-medium hover:bg-accent transition-colors cursor-pointer"
-          >
+        <SurfaceCard className="p-5 border-accent/40 flex flex-wrap items-center justify-between gap-4">
+          <span role="alert" className="text-sm text-ink">{error}</span>
+          <Button variant="primary" size="sm" onClick={() => loadStations()}>
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Reintentar</span>
-          </button>
-        </div>
+          </Button>
+        </SurfaceCard>
       ) : stations.length === 0 ? (
         <p className="text-sm text-muted italic py-8">
           No hay emisoras activas para esta combinación de país y género.
@@ -134,9 +116,9 @@ export const RadioPage: React.FC = () => {
             const active = activeMedia?.kind === 'radio' && activeMedia.id === st.id;
             const outOfService = st.disponible === false || isUnavailable(st.id);
             return (
-              <article
+              <SurfaceCard
                 key={st.id}
-                className={`p-5 rounded-2xl border border-hairline bg-surface/40 flex flex-col justify-between gap-4 ${
+                className={`p-5 flex flex-col justify-between gap-4 ${
                   outOfService ? 'opacity-60' : 'hover:border-ink/40 transition-colors'
                 }`}
               >
@@ -145,7 +127,7 @@ export const RadioPage: React.FC = () => {
                     <span>{String(idx + 1).padStart(2, '0')} · {st.pais || 'Internacional'}</span>
                     <span>{st.codec || 'STREAM'} {st.bitrate ? `${st.bitrate}k` : ''}</span>
                   </div>
-                  <h3 className="font-serif text-xl font-semibold text-ink leading-snug">
+                  <h3 className="font-display text-xl font-semibold text-ink leading-snug">
                     {st.nombre}
                   </h3>
                   {st.etiquetas.length > 0 && (
@@ -157,28 +139,29 @@ export const RadioPage: React.FC = () => {
 
                 <div className="flex items-center justify-between gap-2">
                   {outOfService ? (
-                    <span className="inline-flex items-center min-h-[40px] px-4 rounded-full text-xs font-medium border border-hairline bg-surface text-muted cursor-not-allowed">
+                    <Button variant="secondary" size="sm" disabled>
                       Fuera de servicio
-                    </span>
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => void playRadio(st)}
-                      className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                        active && isPlaying
-                          ? 'bg-accent text-white'
-                          : 'bg-ink text-paper hover:bg-accent hover:text-white'
-                      }`}
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      active={active && isPlaying}
+                      onClick={() => (active ? void togglePlayPause() : void playRadio(st))}
                     >
-                      <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      {active && isPlaying ? (
+                        <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
                       <span>{active && isPlaying ? 'En directo' : 'Sintonizar'}</span>
-                    </button>
+                    </Button>
                   )}
-                  <span className="font-mono text-[10px] text-muted uppercase">
+                  <Badge tone={outOfService ? 'muted' : 'studio'}>
                     {outOfService ? 'Sin señal' : 'Verificada'}
-                  </span>
+                  </Badge>
                 </div>
-              </article>
+              </SurfaceCard>
             );
           })}
         </div>

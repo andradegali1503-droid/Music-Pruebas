@@ -88,7 +88,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   });
 
-  const [activeTint, setActiveTint] = useState<string>('rgba(192, 57, 32, 0.06)');
+  const [activeTint, setActiveTint] = useState<string>('rgba(201, 51, 20, 0.08)');
   const [queue, setQueue] = useState<Track[]>(() => (activeMedia?.track ? [activeMedia.track] : []));
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -149,6 +149,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (theme === 'dark') root.classList.add('dark');
     else root.classList.remove('dark');
     localStorage.setItem(THEME_KEY, theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0d0f1a' : '#fbf9f5');
+    }
   }, [theme]);
 
   useEffect(() => {

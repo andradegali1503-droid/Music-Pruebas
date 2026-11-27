@@ -3,11 +3,11 @@
  * o genera un tinte editorial armónico y determinista como respaldo si el CDN bloquea CORS.
  */
 const EDITORIAL_FALLBACK_TINTS: Array<[number, number, number]> = [
-  [184, 51, 28],   // rojo tinta
-  [146, 92, 42],   // ocre cálido
-  [68, 95, 114],   // azul pizarra
-  [92, 107, 74],   // oliva impreso
-  [124, 68, 86],   // burdeos suave
+  [201, 51, 20],   // bermellón estudio
+  [168, 98, 38],   // ámbar cálido
+  [48, 105, 130],  // azul pizarra
+  [15, 118, 110],  // turquesa estudio
+  [140, 64, 88],   // burdeos suave
 ];
 
 function hashSeed(seed: string): number {
