@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Radio as RadioIcon } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Radio as RadioIcon, RotateCcw } from 'lucide-react';
+import { RadioGridSkeleton } from '../components/EditorialSkeletons';
 import { getRadioStations } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
 import type { RadioStation } from '../types';
@@ -31,24 +32,27 @@ export const RadioPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const loadStations = useCallback((signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
 
-    getRadioStations({ genre, country: country || undefined, limit: 18 }, controller.signal)
+    getRadioStations({ genre, country: country || undefined, limit: 18 }, signal)
       .then((res) => setStations(res.estaciones))
       .catch((err) => {
-        if (!controller.signal.aborted) {
+        if (!signal?.aborted) {
           setError(err instanceof Error ? err.message : 'No se pudieron cargar las emisoras');
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!signal?.aborted) setLoading(false);
       });
-
-    return () => controller.abort();
   }, [genre, country]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    loadStations(controller.signal);
+    return () => controller.abort();
+  }, [loadStations]);
 
   return (
     <section aria-labelledby="radio-heading" className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
@@ -107,10 +111,18 @@ export const RadioPage: React.FC = () => {
       </div>
 
       {loading ? (
-        <p className="font-mono text-xs text-muted py-12">Verificando emisoras en directo…</p>
+        <RadioGridSkeleton count={6} />
       ) : error ? (
-        <div role="alert" className="p-5 rounded-2xl border border-accent bg-surface text-sm text-ink">
-          {error}
+        <div role="alert" className="p-5 rounded-2xl border border-accent bg-surface text-sm text-ink flex flex-wrap items-center justify-between gap-4">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => loadStations()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-ink text-paper text-xs font-medium hover:bg-accent transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Reintentar</span>
+          </button>
         </div>
       ) : stations.length === 0 ? (
         <p className="text-sm text-muted italic py-8">

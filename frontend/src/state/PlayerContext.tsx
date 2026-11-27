@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { extractCoverTint } from '../design-tokens/coverColor';
 import type { RadioStation, Track } from '../types';
 import { EditorialAudioEngine } from './audioEngine';
 
@@ -15,6 +16,7 @@ export interface ActiveMedia {
 
 interface PlayerContextValue {
   activeMedia: ActiveMedia | null;
+  activeTint: string;
   queue: Track[];
   isPlaying: boolean;
   currentTime: number;
@@ -25,6 +27,7 @@ interface PlayerContextValue {
   unavailableIds: Set<string>;
   isUnavailable: (id: string) => boolean;
   theme: 'light' | 'dark';
+  isOnline: boolean;
   toggleTheme: () => void;
   playTrack: (track: Track, newQueue?: Track[]) => Promise<void>;
   playRadio: (station: RadioStation) => Promise<void>;
@@ -34,6 +37,9 @@ interface PlayerContextValue {
   playNext: () => Promise<void>;
   playPrev: () => Promise<void>;
   addToQueue: (track: Track) => void;
+  removeFromQueue: (trackId: string) => void;
+  moveInQueue: (fromIdx: number, toIdx: number) => void;
+  clearQueue: () => void;
   toggleFavorite: (track: Track) => void;
   isFavorite: (trackId: string) => boolean;
 }
@@ -42,6 +48,8 @@ const PlayerContext = createContext<PlayerContextValue | null>(null);
 
 const FAVORITES_KEY = 'folio_sonoro_archive_v1';
 const THEME_KEY = 'folio_sonoro_theme_v1';
+const VOLUME_KEY = 'folio_sonoro_volume_v1';
+const LAST_TRACK_KEY = 'folio_sonoro_last_track_v1';
 
 export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const engineRef = useRef<EditorialAudioEngine | null>(null);
@@ -49,14 +57,62 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     engineRef.current = new EditorialAudioEngine();
   }
 
-  const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(null);
-  const [queue, setQueue] = useState<Track[]>([]);
+  const [volume, setVolumeState] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(VOLUME_KEY));
+      return Number.isFinite(saved) && saved >= 0 && saved <= 1 ? saved : 0.8;
+    } catch {
+      return 0.8;
+    }
+  });
+
+  const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(() => {
+    try {
+      const raw = localStorage.getItem(LAST_TRACK_KEY);
+      if (!raw) return null;
+      const track = JSON.parse(raw) as Track;
+      if (!track?.id || !track?.mejorFuente) return null;
+      return {
+        kind: 'track',
+        id: track.id,
+        title: track.titulo,
+        subtitle: track.artista,
+        sourceLabel: `${track.mejorFuente.proveedor.toUpperCase()} · ${
+          track.mejorFuente.tipoAudio === 'full' ? 'OBRA COMPLETA' : 'MUESTRA 30S'
+        }`,
+        audioUrl: track.mejorFuente.audioUrl,
+        track,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  const [activeTint, setActiveTint] = useState<string>('rgba(192, 57, 32, 0.06)');
+  const [queue, setQueue] = useState<Track[]>(() => (activeMedia?.track ? [activeMedia.track] : []));
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [volume, setVolumeState] = useState(0.8);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [unavailableIds, setUnavailableIds] = useState<Set<string>>(() => new Set());
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+
+  useEffect(() => {
+    engineRef.current?.setVolume(volume);
+  }, [volume]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const markUnavailable = useCallback((id: string) => {
     setUnavailableIds((prev) => {
@@ -99,90 +155,111 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     try {
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
     } catch {
-      // ignorar si el almacenamiento está lleno
+      // ignorar
     }
   }, [favorites]);
 
-  const playTrack = useCallback(async (track: Track, newQueue?: Track[]) => {
-    const engine = engineRef.current!;
-    setAudioError(null);
-    const activeQueue = newQueue && newQueue.length > 0 ? newQueue : [track];
-    setQueue(activeQueue);
-
-    const playableUrl = track.mejorFuente.audioUrl;
-    const sourceTag = `${track.mejorFuente.proveedor.toUpperCase()} · ${
-      track.mejorFuente.tipoAudio === 'full'
-        ? 'AUDIO COMPLETO'
-        : track.mejorFuente.tipoAudio === 'preview'
-          ? 'PREVIEW 30S'
-          : 'SOLO ENLACE'
-    }`;
-
-    setActiveMedia({
-      kind: 'track',
-      id: track.id,
-      title: track.titulo,
-      subtitle: track.artista,
-      sourceLabel: sourceTag,
-      audioUrl: playableUrl,
-      track,
+  useEffect(() => {
+    let cancelled = false;
+    extractCoverTint(activeMedia?.track?.caratula, activeMedia?.title).then((tint) => {
+      if (!cancelled) setActiveTint(tint);
     });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMedia?.track?.caratula, activeMedia?.title]);
 
-    // Precarga de la siguiente pista con audio disponible
-    const idx = activeQueue.findIndex((t) => t.id === track.id);
-    if (idx >= 0 && idx + 1 < activeQueue.length) {
-      engine.preloadNext(activeQueue[idx + 1].mejorFuente.audioUrl);
-    }
+  const playTrack = useCallback(
+    async (track: Track, newQueue?: Track[]) => {
+      const engine = engineRef.current!;
+      setAudioError(null);
+      const activeQueue = newQueue && newQueue.length > 0 ? newQueue : [track];
+      setQueue(activeQueue);
 
-    if (!playableUrl) {
-      engine.pause();
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-      markUnavailable(track.id);
-      setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
-      return;
-    }
+      try {
+        localStorage.setItem(LAST_TRACK_KEY, JSON.stringify(track));
+      } catch {
+        // ignorar
+      }
 
-    try {
-      await engine.playUrl(playableUrl, false);
-      setIsPlaying(true);
-    } catch {
-      setIsPlaying(false);
-      markUnavailable(track.id);
-      setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
-    }
-  }, [markUnavailable]);
+      const playableUrl = track.mejorFuente.audioUrl;
+      const sourceTag = `${track.mejorFuente.proveedor.toUpperCase()} · ${
+        track.mejorFuente.tipoAudio === 'full'
+          ? 'OBRA COMPLETA'
+          : track.mejorFuente.tipoAudio === 'preview'
+            ? 'MUESTRA 30S'
+            : 'FUERA DE SERVICIO'
+      }`;
 
-  const playRadio = useCallback(async (station: RadioStation) => {
-    const engine = engineRef.current!;
-    setAudioError(null);
-    if (station.disponible === false) {
-      markUnavailable(station.id);
-      setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
-      return;
-    }
-    setActiveMedia({
-      kind: 'radio',
-      id: station.id,
-      title: station.nombre,
-      subtitle: `${station.pais}${station.bitrate ? ` · ${station.bitrate} kbps` : ''}`,
-      sourceLabel: 'EN EL AIRE · DIRECTO',
-      audioUrl: station.streamUrl,
-      station,
-    });
+      setActiveMedia({
+        kind: 'track',
+        id: track.id,
+        title: track.titulo,
+        subtitle: track.artista,
+        sourceLabel: sourceTag,
+        audioUrl: playableUrl,
+        track,
+      });
 
-    try {
-      await engine.playUrl(station.streamUrl, true);
-      setIsPlaying(true);
-      setCurrentTime(0);
-      setDuration(0);
-    } catch {
-      setIsPlaying(false);
-      markUnavailable(station.id);
-      setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
-    }
-  }, [markUnavailable]);
+      const idx = activeQueue.findIndex((t) => t.id === track.id);
+      if (idx >= 0 && idx + 1 < activeQueue.length) {
+        engine.preloadNext(activeQueue[idx + 1].mejorFuente.audioUrl);
+      }
+
+      if (!playableUrl) {
+        engine.pause();
+        setIsPlaying(false);
+        setCurrentTime(0);
+        setDuration(0);
+        markUnavailable(track.id);
+        setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
+        return;
+      }
+
+      try {
+        await engine.playUrl(playableUrl, false);
+        setIsPlaying(true);
+      } catch {
+        setIsPlaying(false);
+        markUnavailable(track.id);
+        setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
+      }
+    },
+    [markUnavailable],
+  );
+
+  const playRadio = useCallback(
+    async (station: RadioStation) => {
+      const engine = engineRef.current!;
+      setAudioError(null);
+      if (station.disponible === false) {
+        markUnavailable(station.id);
+        setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
+        return;
+      }
+      setActiveMedia({
+        kind: 'radio',
+        id: station.id,
+        title: station.nombre,
+        subtitle: `${station.pais}${station.bitrate ? ` · ${station.bitrate} kbps` : ''}`,
+        sourceLabel: 'EN EL AIRE · DIRECTO',
+        audioUrl: station.streamUrl,
+        station,
+      });
+
+      try {
+        await engine.playUrl(station.streamUrl, true);
+        setIsPlaying(true);
+        setCurrentTime(0);
+        setDuration(0);
+      } catch {
+        setIsPlaying(false);
+        markUnavailable(station.id);
+        setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
+      }
+    },
+    [markUnavailable],
+  );
 
   const playNext = useCallback(async () => {
     if (!activeMedia || activeMedia.kind !== 'track' || queue.length === 0) return;
@@ -199,6 +276,78 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (prev) await playTrack(prev, queue);
   }, [activeMedia, queue, playTrack]);
 
+  const togglePlayPause = useCallback(async () => {
+    const engine = engineRef.current!;
+    if (!activeMedia?.audioUrl) return;
+    if (isPlaying) {
+      engine.pause();
+    } else {
+      if (engine.element.src !== activeMedia.audioUrl) {
+        await engine.playUrl(activeMedia.audioUrl, activeMedia.kind === 'radio');
+      } else {
+        await engine.resume();
+      }
+    }
+  }, [activeMedia, isPlaying]);
+
+  const seek = useCallback((seconds: number) => {
+    engineRef.current?.seek(seconds);
+  }, []);
+
+  const setVolume = useCallback((vol: number) => {
+    setVolumeState(vol);
+    engineRef.current?.setVolume(vol);
+    try {
+      localStorage.setItem(VOLUME_KEY, String(vol));
+    } catch {
+      // ignorar
+    }
+  }, []);
+
+  // Media Session API (controles en pantalla de bloqueo / sistema)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !activeMedia) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: activeMedia.title,
+      artist: activeMedia.subtitle,
+      album: activeMedia.track?.album || 'Folio Sonoro',
+      artwork: activeMedia.track?.caratula
+        ? [{ src: activeMedia.track.caratula, sizes: '512x512', type: 'image/jpeg' }]
+        : [],
+    });
+    navigator.mediaSession.setActionHandler('play', () => void togglePlayPause());
+    navigator.mediaSession.setActionHandler('pause', () => void togglePlayPause());
+    navigator.mediaSession.setActionHandler('nexttrack', () => void playNext());
+    navigator.mediaSession.setActionHandler('previoustrack', () => void playPrev());
+  }, [activeMedia, togglePlayPause, playNext, playPrev]);
+
+  // Atajos globales de reproducción (Espacio, flechas) fuera de inputs
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (!activeMedia) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        void togglePlayPause();
+      } else if (e.code === 'ArrowRight' && activeMedia.kind === 'track') {
+        seek(currentTime + 5);
+      } else if (e.code === 'ArrowLeft' && activeMedia.kind === 'track') {
+        seek(Math.max(0, currentTime - 5));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeMedia, currentTime, seek, togglePlayPause]);
+
   useEffect(() => {
     const engine = engineRef.current!;
     const audio = engine.element;
@@ -213,7 +362,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
     const onError = () => {
       setIsPlaying(false);
-      setAudioError('Flujo de audio interrumpido o no compatible.');
+      setAudioError('Flujo de audio temporalmente fuera de servicio.');
     };
 
     audio.addEventListener('timeupdate', onTime);
@@ -233,28 +382,27 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [playNext]);
 
-  const togglePlayPause = useCallback(async () => {
-    const engine = engineRef.current!;
-    if (!activeMedia?.audioUrl) return;
-    if (isPlaying) {
-      engine.pause();
-    } else {
-      await engine.resume();
-    }
-  }, [activeMedia, isPlaying]);
-
-  const seek = useCallback((seconds: number) => {
-    engineRef.current?.seek(seconds);
-  }, []);
-
-  const setVolume = useCallback((vol: number) => {
-    setVolumeState(vol);
-    engineRef.current?.setVolume(vol);
-  }, []);
-
   const addToQueue = useCallback((track: Track) => {
     setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
   }, []);
+
+  const removeFromQueue = useCallback((trackId: string) => {
+    setQueue((prev) => prev.filter((t) => t.id !== trackId));
+  }, []);
+
+  const moveInQueue = useCallback((fromIdx: number, toIdx: number) => {
+    setQueue((prev) => {
+      if (toIdx < 0 || toIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(fromIdx, 1);
+      copy.splice(toIdx, 0, item);
+      return copy;
+    });
+  }, []);
+
+  const clearQueue = useCallback(() => {
+    setQueue((prev) => (activeMedia?.track ? prev.filter((t) => t.id === activeMedia.id) : []));
+  }, [activeMedia]);
 
   const toggleFavorite = useCallback((track: Track) => {
     setFavorites((prev) =>
@@ -274,6 +422,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const value = useMemo<PlayerContextValue>(
     () => ({
       activeMedia,
+      activeTint,
       queue,
       isPlaying,
       currentTime,
@@ -284,6 +433,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unavailableIds,
       isUnavailable,
       theme,
+      isOnline,
       toggleTheme,
       playTrack,
       playRadio,
@@ -293,11 +443,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       playNext,
       playPrev,
       addToQueue,
+      removeFromQueue,
+      moveInQueue,
+      clearQueue,
       toggleFavorite,
       isFavorite,
     }),
     [
       activeMedia,
+      activeTint,
       queue,
       isPlaying,
       currentTime,
@@ -308,6 +462,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       unavailableIds,
       isUnavailable,
       theme,
+      isOnline,
       toggleTheme,
       playTrack,
       playRadio,
@@ -317,6 +472,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       playNext,
       playPrev,
       addToQueue,
+      removeFromQueue,
+      moveInQueue,
+      clearQueue,
       toggleFavorite,
       isFavorite,
     ],

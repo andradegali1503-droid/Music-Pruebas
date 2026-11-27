@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Bookmark, Calendar, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Bookmark, Calendar, ExternalLink, ListPlus } from 'lucide-react';
+import { extractCoverTint } from '../design-tokens/coverColor';
 import { getArtistEvents, getLyrics, getPlatformLinks } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
 import type { ConcertEvent, LyricsResponse, PlatformLinks, Track } from '../types';
@@ -19,8 +20,20 @@ function cleanLrc(synced?: string | null): string | null {
 }
 
 export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBack }) => {
-  const { playTrack, toggleFavorite, isFavorite, activeMedia, isPlaying, isUnavailable } = usePlayer();
+  const { playTrack, addToQueue, toggleFavorite, isFavorite, activeMedia, isPlaying, isUnavailable } = usePlayer();
   const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
+  const [tint, setTint] = useState('rgba(192, 57, 32, 0.06)');
+  const [queuedFeedback, setQueuedFeedback] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    extractCoverTint(track.caratula, track.titulo).then((t) => {
+      if (!cancelled) setTint(t);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [track.caratula, track.titulo]);
 
   const [lyrics, setLyrics] = useState<LyricsResponse | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(true);
@@ -87,8 +100,11 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
         </span>
       </div>
 
-      {/* Cabecera de artículo */}
-      <header className="grid grid-cols-1 lg:grid-cols-12 gap-8 pb-10 border-b border-hairline">
+      {/* Cabecera de artículo con tinte suave de carátula */}
+      <header
+        style={{ backgroundImage: `linear-gradient(135deg, ${tint}, transparent 70%)` }}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-5 sm:p-8 rounded-2xl border border-hairline"
+      >
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
@@ -121,6 +137,21 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
               <span className="px-5 py-2.5 border border-hairline bg-surface text-muted cursor-not-allowed">
                 AUDIO FUERA DE SERVICIO
               </span>
+            )}
+
+            {!outOfService && (
+              <button
+                type="button"
+                onClick={() => {
+                  addToQueue(track);
+                  setQueuedFeedback(true);
+                  setTimeout(() => setQueuedFeedback(false), 1800);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-hairline text-ink hover:border-ink transition-colors cursor-pointer"
+              >
+                <ListPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{queuedFeedback ? 'AÑADIDA A LA COLA' : 'A LA COLA'}</span>
+              </button>
             )}
 
             <button

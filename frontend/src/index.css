@@ -1,24 +1,8 @@
+@import './design-tokens/tokens.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  --bg-paper: #fbf8f3;
-  --bg-surface: #f2ece1;
-  --text-ink: #181614;
-  --text-muted: #5d574f;
-  --border-hairline: #dfd7ca;
-  --accent-ink: #c03920;
-}
-
-html.dark {
-  --bg-paper: #12110f;
-  --bg-surface: #1d1b18;
-  --text-ink: #f4efe6;
-  --text-muted: #b5ada0;
-  --border-hairline: #312c26;
-  --accent-ink: #e56348;
-}
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
