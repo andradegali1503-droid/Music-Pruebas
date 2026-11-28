@@ -1,5 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { extractCoverTint } from '../design-tokens/coverColor';
+import {
+  GENRE_THEMES,
+  resolveGenreId,
+  type GenreId,
+  type GenreTheme,
+} from '../design-tokens/genreThemes';
 import type { RadioStation, Track } from '../types';
 import { EditorialAudioEngine } from './audioEngine';
 
@@ -17,6 +23,9 @@ export interface ActiveMedia {
 interface PlayerContextValue {
   activeMedia: ActiveMedia | null;
   activeTint: string;
+  activeGenreId: GenreId;
+  genreTheme: GenreTheme;
+  setActiveGenreId: (genre: GenreId) => void;
   queue: Track[];
   isPlaying: boolean;
   currentTime: number;
@@ -50,12 +59,33 @@ const FAVORITES_KEY = 'folio_sonoro_archive_v1';
 const THEME_KEY = 'folio_sonoro_theme_v1';
 const VOLUME_KEY = 'folio_sonoro_volume_v1';
 const LAST_TRACK_KEY = 'folio_sonoro_last_track_v1';
+const GENRE_KEY = 'folio_sonoro_genre_v1';
 
 export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const engineRef = useRef<EditorialAudioEngine | null>(null);
   if (!engineRef.current) {
     engineRef.current = new EditorialAudioEngine();
   }
+
+  const [activeGenreId, setActiveGenreIdState] = useState<GenreId>(() => {
+    try {
+      const saved = localStorage.getItem(GENRE_KEY) as GenreId | null;
+      return saved && GENRE_THEMES[saved] ? saved : 'electronic';
+    } catch {
+      return 'electronic';
+    }
+  });
+
+  const setActiveGenreId = useCallback((genre: GenreId) => {
+    setActiveGenreIdState(genre);
+    try {
+      localStorage.setItem(GENRE_KEY, genre);
+    } catch {
+      // ignorar
+    }
+  }, []);
+
+  const genreTheme = GENRE_THEMES[activeGenreId] || GENRE_THEMES.electronic;
 
   const [volume, setVolumeState] = useState<number>(() => {
     try {
@@ -180,6 +210,10 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       const activeQueue = newQueue && newQueue.length > 0 ? newQueue : [track];
       setQueue(activeQueue);
 
+      // Detect genre from track tags or artist/title for dynamic genre atmosphere
+      const hint = `${track.generos?.join(' ') || ''} ${track.artista} ${track.titulo}`;
+      setActiveGenreId(resolveGenreId(hint));
+
       try {
         localStorage.setItem(LAST_TRACK_KEY, JSON.stringify(track));
       } catch {
@@ -229,7 +263,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
       }
     },
-    [markUnavailable],
+    [markUnavailable, setActiveGenreId],
   );
 
   const playRadio = useCallback(
@@ -241,6 +275,11 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
         return;
       }
+
+      if (station.etiquetas?.length) {
+        setActiveGenreId(resolveGenreId(station.etiquetas.join(' ')));
+      }
+
       setActiveMedia({
         kind: 'radio',
         id: station.id,
@@ -262,7 +301,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
       }
     },
-    [markUnavailable],
+    [markUnavailable, setActiveGenreId],
   );
 
   const playNext = useCallback(async () => {
@@ -308,7 +347,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
-  // Media Session API (controles en pantalla de bloqueo / sistema)
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !activeMedia) return;
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -325,7 +363,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     navigator.mediaSession.setActionHandler('previoustrack', () => void playPrev());
   }, [activeMedia, togglePlayPause, playNext, playPrev]);
 
-  // Atajos globales de reproducción (Espacio, flechas) fuera de inputs
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -427,6 +464,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     () => ({
       activeMedia,
       activeTint,
+      activeGenreId,
+      genreTheme,
+      setActiveGenreId,
       queue,
       isPlaying,
       currentTime,
@@ -456,6 +496,9 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [
       activeMedia,
       activeTint,
+      activeGenreId,
+      genreTheme,
+      setActiveGenreId,
       queue,
       isPlaying,
       currentTime,

@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pause, Radio as RadioIcon, RotateCcw } from 'lucide-react';
+import { Pause, Radio as RadioIcon, RotateCcw, Signal } from 'lucide-react';
+import { motion } from 'motion/react';
 import { RadioGridSkeleton } from '../components/EditorialSkeletons';
-import { Badge, Button, Chip, Eyebrow, SurfaceCard } from '../components/ui/Primitives';
+import { RadioFrequencyVisualizer } from '../components/RadioFrequencyVisualizer';
+import { Badge, Button, Eyebrow, SurfaceCard } from '../components/ui/Primitives';
+import { GENRE_THEMES, type GenreId } from '../design-tokens/genreThemes';
 import { getRadioStations } from '../services/api';
 import { usePlayer } from '../state/PlayerContext';
 import type { RadioStation } from '../types';
 
-const GENRES: Array<{ id: string; label: string }> = [
+const GENRES: Array<{ id: GenreId; label: string }> = [
   { id: 'jazz', label: 'Jazz' },
   { id: 'electronic', label: 'Electrónica' },
   { id: 'classical', label: 'Clásica' },
@@ -15,6 +18,7 @@ const GENRES: Array<{ id: string; label: string }> = [
   { id: 'ambient', label: 'Ambient' },
   { id: 'soul', label: 'Soul' },
 ];
+
 const COUNTRIES = [
   { code: '', label: 'Todos los países' },
   { code: 'ES', label: 'España' },
@@ -26,28 +30,47 @@ const COUNTRIES = [
 ];
 
 export const RadioPage: React.FC = () => {
-  const { playRadio, togglePlayPause, activeMedia, isPlaying, isUnavailable } = usePlayer();
-  const [genre, setGenre] = useState('jazz');
+  const {
+    playRadio,
+    togglePlayPause,
+    activeMedia,
+    isPlaying,
+    isUnavailable,
+    activeGenreId,
+    setActiveGenreId,
+  } = usePlayer();
+
+  const [genre, setGenre] = useState<GenreId>(activeGenreId || 'jazz');
   const [country, setCountry] = useState('');
   const [stations, setStations] = useState<RadioStation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadStations = useCallback((signal?: AbortSignal) => {
-    setLoading(true);
-    setError(null);
+  const currentGenreTheme = GENRE_THEMES[genre] || GENRE_THEMES.jazz;
 
-    getRadioStations({ genre, country: country || undefined, limit: 18 }, signal)
-      .then((res) => setStations(res.estaciones))
-      .catch((err) => {
-        if (!signal?.aborted) {
-          setError(err instanceof Error ? err.message : 'No se pudieron cargar las emisoras');
-        }
-      })
-      .finally(() => {
-        if (!signal?.aborted) setLoading(false);
-      });
-  }, [genre, country]);
+  const handleSelectGenre = (nextGenre: GenreId) => {
+    setGenre(nextGenre);
+    setActiveGenreId(nextGenre);
+  };
+
+  const loadStations = useCallback(
+    (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+
+      getRadioStations({ genre, country: country || undefined, limit: 18 }, signal)
+        .then((res) => setStations(res.estaciones))
+        .catch((err) => {
+          if (!signal?.aborted) {
+            setError(err instanceof Error ? err.message : 'No se pudieron cargar las emisoras');
+          }
+        })
+        .finally(() => {
+          if (!signal?.aborted) setLoading(false);
+        });
+    },
+    [genre, country],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,16 +78,33 @@ export const RadioPage: React.FC = () => {
     return () => controller.abort();
   }, [loadStations]);
 
+  const activeRadioStation =
+    activeMedia?.kind === 'radio' ? activeMedia.station : undefined;
+
   return (
-    <section aria-labelledby="radio-heading" className="max-w-7xl mx-auto px-4 sm:px-8 py-8 sm:py-10">
-      <div className="border-b border-hairline pb-6 mb-6 flex flex-col md:flex-row md:items-end justify-between gap-5">
+    <section
+      aria-labelledby="radio-heading"
+      className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8"
+    >
+      {/* Live Radiofrequency (RF) Animated Tuner & Spectrum Banner */}
+      <RadioFrequencyVisualizer
+        genreTheme={currentGenreTheme}
+        stationName={activeRadioStation?.nombre}
+        countryLabel={activeRadioStation?.pais}
+        bitrate={activeRadioStation?.bitrate}
+        isPlaying={Boolean(activeMedia?.kind === 'radio' && isPlaying)}
+        isTuning={loading}
+      />
+
+      <div className="border-b border-hairline pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <Eyebrow tone="studio">Radiodifusión en directo</Eyebrow>
+          <Eyebrow tone="studio">Radiodifusión en directo · Banda FM / Digital</Eyebrow>
           <h2 id="radio-heading" className="font-display text-h2 font-bold text-ink mt-1">
-            En el aire
+            En el aire · {currentGenreTheme.label}
           </h2>
-          <p className="text-sm sm:text-base text-muted mt-2 max-w-2xl">
-            Emisoras independientes y públicas verificadas en tiempo real.
+          <p className="text-sm sm:text-base text-muted mt-1 max-w-2xl">
+            Cambia de género para transformar la atmósfera cromática y sintonizar emisoras
+            verificadas en tiempo real.
           </p>
         </div>
 
@@ -87,20 +127,54 @@ export const RadioPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filtros de género con componente Chip unificado */}
-      <div className="flex flex-wrap gap-2 mb-8" role="group" aria-label="Filtrar emisoras por género">
-        {GENRES.map((g) => (
-          <Chip key={g.id} selected={genre === g.id} onClick={() => setGenre(g.id)}>
-            {g.label}
-          </Chip>
-        ))}
+      {/* Genre Chips with Per-Genre Color Accents and Smooth Transitions */}
+      <div
+        className="flex flex-wrap gap-2.5"
+        role="group"
+        aria-label="Filtrar emisoras por género"
+      >
+        {GENRES.map((g) => {
+          const gTheme = GENRE_THEMES[g.id];
+          const isSelected = genre === g.id;
+          return (
+            <button
+              key={g.id}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => handleSelectGenre(g.id)}
+              style={
+                isSelected
+                  ? {
+                      backgroundImage: gTheme.bgGradient,
+                      borderColor: gTheme.accentHex,
+                      boxShadow: `0 6px 20px -4px ${gTheme.glowColor}`,
+                    }
+                  : undefined
+              }
+              className={`min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold border transition-all duration-500 cursor-pointer flex items-center gap-2 ${
+                isSelected
+                  ? 'text-white scale-[1.03]'
+                  : 'border-hairline bg-elevated text-muted hover:text-ink'
+              }`}
+            >
+              <span
+                style={{ backgroundColor: gTheme.accentHex }}
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+              />
+              <span>{g.label}</span>
+              <span className="font-mono text-[10px] opacity-75">{gTheme.freqMhz}</span>
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
         <RadioGridSkeleton count={6} />
       ) : error ? (
         <SurfaceCard className="p-5 border-accent/40 flex flex-wrap items-center justify-between gap-4">
-          <span role="alert" className="text-sm text-ink">{error}</span>
+          <span role="alert" className="text-sm text-ink">
+            {error}
+          </span>
           <Button variant="primary" size="sm" onClick={() => loadStations()}>
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Reintentar</span>
@@ -118,26 +192,94 @@ export const RadioPage: React.FC = () => {
             return (
               <SurfaceCard
                 key={st.id}
-                className={`p-5 flex flex-col justify-between gap-4 ${
-                  outOfService ? 'opacity-60' : 'hover:border-ink/40 transition-colors'
+                style={
+                  active
+                    ? {
+                        backgroundImage: currentGenreTheme.bgGradient,
+                        borderColor: currentGenreTheme.accentHex,
+                        boxShadow: `0 14px 32px -8px ${currentGenreTheme.glowColor}`,
+                      }
+                    : {
+                        backgroundImage: `linear-gradient(135deg, ${currentGenreTheme.surfaceTint}, transparent 75%)`,
+                      }
+                }
+                className={`p-5 flex flex-col justify-between gap-4 genre-smooth-bg ${
+                  outOfService
+                    ? 'opacity-60'
+                    : active
+                      ? 'text-white'
+                      : 'hover:border-ink/40'
                 }`}
               >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
-                    <span>{String(idx + 1).padStart(2, '0')} · {st.pais || 'Internacional'}</span>
-                    <span>{st.codec || 'STREAM'} {st.bitrate ? `${st.bitrate}k` : ''}</span>
+                <div className="space-y-2">
+                  <div
+                    className={`flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.12em] ${
+                      active ? 'text-white/80' : 'text-muted'
+                    }`}
+                  >
+                    <span>
+                      {String(idx + 1).padStart(2, '0')} · {st.pais || 'Internacional'}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Signal className="w-3 h-3" />
+                      {st.codec || 'STREAM'} {st.bitrate ? `${st.bitrate}k` : ''}
+                    </span>
                   </div>
-                  <h3 className="font-display text-xl font-semibold text-ink leading-snug">
+                  <h3
+                    className={`font-display text-xl font-semibold leading-snug ${
+                      active ? 'text-white' : 'text-ink'
+                    }`}
+                  >
                     {st.nombre}
                   </h3>
                   {st.etiquetas.length > 0 && (
-                    <p className="text-xs text-muted truncate">
+                    <p
+                      className={`text-xs truncate ${
+                        active ? 'text-white/75' : 'text-muted'
+                      }`}
+                    >
                       {st.etiquetas.slice(0, 3).join(' · ')}
                     </p>
                   )}
+
+                  {/* Mini Animated Radiofrequency Waveform on Each Station Card */}
+                  <div
+                    aria-hidden="true"
+                    className="pt-2 flex items-end justify-between gap-1 h-7 px-2 py-1 rounded-lg bg-black/15"
+                  >
+                    {[0.35, 0.7, 0.5, 0.95, 0.6, 0.85, 0.4, 0.9, 0.55, 0.75, 0.45, 0.8].map(
+                      (seed, barIdx) => (
+                        <motion.span
+                          key={barIdx}
+                          animate={
+                            active && isPlaying
+                              ? {
+                                  height: [
+                                    `${Math.round(seed * 35)}%`,
+                                    `${Math.round(seed * 100)}%`,
+                                    `${Math.round(seed * 55)}%`,
+                                  ],
+                                }
+                              : { height: `${Math.round(seed * 45)}%` }
+                          }
+                          transition={{
+                            repeat: Infinity,
+                            duration: 0.65 + (barIdx % 4) * 0.14,
+                            ease: 'easeInOut',
+                          }}
+                          style={{
+                            backgroundColor: active
+                              ? currentGenreTheme.accentHex
+                              : currentGenreTheme.spectrumMid,
+                          }}
+                          className="flex-1 rounded-full opacity-80"
+                        />
+                      ),
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 pt-1">
                   {outOfService ? (
                     <Button variant="secondary" size="sm" disabled>
                       Fuera de servicio
@@ -154,11 +296,11 @@ export const RadioPage: React.FC = () => {
                       ) : (
                         <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
-                      <span>{active && isPlaying ? 'En directo' : 'Sintonizar'}</span>
+                      <span>{active && isPlaying ? 'Transmitiendo RF' : 'Sintonizar'}</span>
                     </Button>
                   )}
                   <Badge tone={outOfService ? 'muted' : 'studio'}>
-                    {outOfService ? 'Sin señal' : 'Verificada'}
+                    {outOfService ? 'Sin señal' : currentGenreTheme.freqMhz}
                   </Badge>
                 </div>
               </SurfaceCard>
