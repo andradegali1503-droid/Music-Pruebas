@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bookmark, Calendar, ExternalLink, ListPlus, Pause, Play } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bookmark,
+  Calendar,
+  ExternalLink,
+  FolderPlus,
+  ListPlus,
+  Pause,
+  Play,
+  Share2,
+} from 'lucide-react';
 import { Badge, Button, Eyebrow, SurfaceCard } from '../components/ui/Primitives';
 import { extractCoverTint } from '../design-tokens/coverColor';
 import { getArtistEvents, getLyrics, getPlatformLinks } from '../services/api';
@@ -42,14 +52,18 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
     addToQueue,
     toggleFavorite,
     isFavorite,
+    playlists,
+    addTrackToPlaylist,
+    notify,
     activeMedia,
     isPlaying,
     isUnavailable,
+    genreTheme,
   } = usePlayer();
 
   const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
   const [tint, setTint] = useState('rgba(201, 51, 20, 0.08)');
-  const [queuedFeedback, setQueuedFeedback] = useState(false);
+  const [playlistMenuOpen, setPlaylistMenuOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,32 +130,80 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
     return idx;
   }, [isCurrent, currentTime, syncedLines]);
 
+  const handleShareTrack = async () => {
+    const shareUrl = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${track.titulo} — ${track.artista}`,
+          url: shareUrl,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      notify('Enlace de la ficha copiado al portapapeles', 'studio');
+    } catch {
+      notify('Enlace listo en la barra de direcciones');
+    }
+  };
+
   return (
-    <section aria-labelledby="article-title" className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8">
+    <section
+      aria-labelledby="article-title"
+      className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-8"
+    >
       <div className="mb-6 flex items-center justify-between border-b border-hairline pb-4">
         <Button variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Volver</span>
         </Button>
 
-        <Eyebrow tone="muted">Ficha de obra</Eyebrow>
+        <div className="flex items-center gap-2">
+          <Eyebrow tone="muted">Ficha de obra · {genreTheme.label}</Eyebrow>
+          <Button variant="icon" onClick={() => void handleShareTrack()} aria-label="Compartir obra">
+            <Share2 className="w-4 h-4" aria-hidden="true" />
+          </Button>
+        </div>
       </div>
 
-      {/* Cabecera de artículo con tinte suave de carátula */}
+      {/* Cabecera de artículo con tinte suave de carátula y género */}
       <SurfaceCard
-        style={{ backgroundImage: `linear-gradient(135deg, ${tint}, transparent 70%)` }}
-        className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-5 sm:p-8"
+        style={{
+          backgroundImage: `linear-gradient(135deg, ${genreTheme.surfaceTint}, ${tint}, transparent 75%)`,
+          borderColor: genreTheme.cardBorder,
+        }}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 p-5 sm:p-8 genre-smooth-bg"
       >
         <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone={outOfService ? 'muted' : track.mejorFuente.tipoAudio === 'full' ? 'studio' : 'accent'}>
-                {track.mejorFuente.proveedor} · {outOfService ? 'Fuera de servicio' : track.mejorFuente.tipoAudio === 'full' ? 'Obra completa' : 'Muestra 30 s'}
+              <Badge
+                tone={
+                  outOfService
+                    ? 'muted'
+                    : track.mejorFuente.tipoAudio === 'full'
+                      ? 'studio'
+                      : 'accent'
+                }
+              >
+                {track.mejorFuente.proveedor} ·{' '}
+                {outOfService
+                  ? 'Fuera de servicio'
+                  : track.mejorFuente.tipoAudio === 'full'
+                    ? 'Obra completa'
+                    : 'Muestra 30 s'}
               </Badge>
               {track.anio && <span className="text-xs text-muted">· {track.anio}</span>}
             </div>
 
-            <h2 id="article-title" className="font-display text-h2 sm:text-display font-bold text-ink">
+            <h2
+              id="article-title"
+              className="font-display text-h2 sm:text-display font-bold text-ink"
+            >
               {track.titulo}
             </h2>
 
@@ -151,7 +213,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 pt-2">
+          <div className="flex flex-wrap items-center gap-2.5 pt-2 relative">
             {!outOfService ? (
               <Button
                 variant="primary"
@@ -159,7 +221,11 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
                 active={isCurrent && isPlaying}
                 onClick={() => (isCurrent ? void togglePlayPause() : void playTrack(track))}
               >
-                {isCurrent && isPlaying ? <Pause className="w-4 h-4" aria-hidden="true" /> : <Play className="w-4 h-4" aria-hidden="true" />}
+                {isCurrent && isPlaying ? (
+                  <Pause className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                )}
                 <span>{isCurrent && isPlaying ? 'Sonando ahora' : 'Escuchar obra'}</span>
               </Button>
             ) : (
@@ -169,23 +235,52 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
             )}
 
             {!outOfService && (
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => {
-                  addToQueue(track);
-                  setQueuedFeedback(true);
-                  setTimeout(() => setQueuedFeedback(false), 1800);
-                }}
-              >
+              <Button variant="secondary" size="lg" onClick={() => addToQueue(track)}>
                 <ListPlus className="w-4 h-4" aria-hidden="true" />
-                <span>{queuedFeedback ? 'Añadida a la cola' : 'A la cola'}</span>
+                <span>A la cola</span>
               </Button>
             )}
 
-            <Button variant="secondary" size="lg" active={saved} onClick={() => toggleFavorite(track)}>
+            <div className="relative">
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => setPlaylistMenuOpen((v) => !v)}
+              >
+                <FolderPlus className="w-4 h-4" aria-hidden="true" />
+                <span>A Playlist</span>
+              </Button>
+
+              {playlistMenuOpen && (
+                <div className="absolute left-0 top-14 w-56 rounded-2xl bg-elevated border border-hairline p-2.5 shadow-player z-30 space-y-1">
+                  <div className="px-2 py-1 text-[10px] font-mono uppercase text-muted">
+                    Elegir Playlist:
+                  </div>
+                  {playlists.map((pl) => (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => {
+                        addTrackToPlaylist(pl.id, track);
+                        setPlaylistMenuOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-1.5 rounded-xl text-xs text-ink hover:bg-surface truncate cursor-pointer"
+                    >
+                      {pl.name} ({pl.tracks.length})
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <Button
+              variant="secondary"
+              size="lg"
+              active={saved}
+              onClick={() => toggleFavorite(track)}
+            >
               <Bookmark className="w-4 h-4" aria-hidden="true" />
-              <span>{saved ? 'En Mi archivo' : 'Guardar'}</span>
+              <span>{saved ? 'En Favoritos' : 'Guardar'}</span>
             </Button>
           </div>
 
@@ -219,7 +314,7 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
         {/* Carátula grande */}
         <figure className="lg:col-span-5">
           {track.caratula ? (
-            <div className="border border-hairline rounded-media overflow-hidden bg-surface aspect-[4/3]">
+            <div className="border border-hairline rounded-media overflow-hidden bg-surface aspect-[4/3] shadow-sm">
               <img
                 src={track.caratula}
                 alt={`Carátula oficial de ${track.titulo}`}
@@ -263,7 +358,8 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
           ) : lyrics && !lyrics.completaPermitida ? (
             <SurfaceCard className="p-5 rounded-media space-y-2">
               <p className="text-sm text-ink">
-                Por restricciones de licencia del proveedor ({lyrics.fuente}), la letra completa no se reproduce aquí.
+                Por restricciones de licencia del proveedor ({lyrics.fuente}), la letra completa no
+                se reproduce aquí.
               </p>
               {lyrics.urlFuente && (
                 <a
@@ -324,10 +420,10 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
 
         <aside className="lg:col-span-4 space-y-8 border-t lg:border-t-0 lg:border-l border-hairline pt-8 lg:pt-0 lg:pl-8">
           <div>
-            <Eyebrow tone="muted" className="block border-b border-hairline pb-2 mb-4">
+            <Eyebrow tone="muted" className="mb-4">
               Notas al margen (Enlaces)
             </Eyebrow>
-            <ul className="space-y-2 text-xs font-medium">
+            <ul className="space-y-2 text-xs font-medium mt-3">
               {track.fuentes.map((f) => (
                 <li key={`${f.proveedor}-${f.idExterno}`}>
                   <a
@@ -380,7 +476,8 @@ export const TrackArticlePage: React.FC<TrackArticlePageProps> = ({ track, onBac
                     </div>
                     <div className="font-semibold text-ink">{ev.recinto}</div>
                     <div className="text-muted">
-                      {ev.ciudad}{ev.pais ? `, ${ev.pais}` : ''}
+                      {ev.ciudad}
+                      {ev.pais ? `, ${ev.pais}` : ''}
                     </div>
                     {ev.url && (
                       <a

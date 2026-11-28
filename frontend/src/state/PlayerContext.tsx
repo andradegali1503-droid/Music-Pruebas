@@ -20,6 +20,62 @@ export interface ActiveMedia {
   station?: RadioStation;
 }
 
+export interface UserPlaylist {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  tracks: Track[];
+}
+
+export type EqPresetId = 'flat' | 'bass' | 'vocal' | 'vinyl' | 'night';
+
+export interface EqPreset {
+  id: EqPresetId;
+  label: string;
+  subtitle: string;
+  bands: [number, number, number, number, number]; // 60Hz, 230Hz, 910Hz, 3.6kHz, 14kHz (-6 to +6 dB)
+}
+
+export const EQ_PRESETS: Record<EqPresetId, EqPreset> = {
+  flat: {
+    id: 'flat',
+    label: 'Studio Flat',
+    subtitle: 'Respuesta plana de referencia',
+    bands: [0, 0, 0, 0, 0],
+  },
+  bass: {
+    id: 'bass',
+    label: 'Sub & Bass Boost',
+    subtitle: 'Realce de graves y pegada rítmica',
+    bands: [5, 3.5, 0, -1, 1.5],
+  },
+  vocal: {
+    id: 'vocal',
+    label: 'Vocal Presence',
+    subtitle: 'Claridad en voces e instrumentos acústicos',
+    bands: [-1.5, 0, 3.5, 4, 2],
+  },
+  vinyl: {
+    id: 'vinyl',
+    label: 'Warm Analog Vinyl',
+    subtitle: 'Cuerpo cálido y agudos sedosos',
+    bands: [3, 2.5, 1, -1.5, -2.5],
+  },
+  night: {
+    id: 'night',
+    label: 'Late Night Lounge',
+    subtitle: 'Dinámica suave para escucha nocturna',
+    bands: [2, 1, -1, 1.5, 3],
+  },
+};
+
+export interface ToastNotice {
+  id: string;
+  message: string;
+  tone?: 'accent' | 'studio';
+}
+
 interface PlayerContextValue {
   activeMedia: ActiveMedia | null;
   activeTint: string;
@@ -31,8 +87,37 @@ interface PlayerContextValue {
   currentTime: number;
   duration: number;
   volume: number;
-  audioError: string | null;
+  playbackRate: number;
+  setPlaybackRate: (rate: number) => void;
+  // A-B Segment Loop (Phone 1 "Better Man" Start time / End time)
+  loopStart: number | null;
+  loopEnd: number | null;
+  setLoopStart: (sec: number | null) => void;
+  setLoopEnd: (sec: number | null) => void;
+  clearLoop: () => void;
+  // Studio EQ & Sleep Timer
+  eqPresetId: EqPresetId;
+  setEqPresetId: (id: EqPresetId) => void;
+  sleepTimerMinutes: number | null;
+  setSleepTimer: (minutes: number | null) => void;
+  // Commercial Library: Favorites, Custom Playlists, Recently Played, Most Played, Favorite Radio
   favorites: Track[];
+  recentlyPlayed: Track[];
+  playCounts: Record<string, number>;
+  mostPlayedTracks: Track[];
+  playlists: UserPlaylist[];
+  favoriteStations: RadioStation[];
+  createPlaylist: (name: string, description?: string) => UserPlaylist;
+  deletePlaylist: (playlistId: string) => void;
+  addTrackToPlaylist: (playlistId: string, track: Track) => void;
+  removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
+  toggleFavoriteStation: (station: RadioStation) => void;
+  isFavoriteStation: (stationId: string) => boolean;
+  // Toast Notifications
+  toast: ToastNotice | null;
+  notify: (message: string, tone?: 'accent' | 'studio') => void;
+  // Core state
+  audioError: string | null;
   unavailableIds: Set<string>;
   isUnavailable: (id: string) => boolean;
   theme: 'light' | 'dark';
@@ -56,16 +141,49 @@ interface PlayerContextValue {
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 
 const FAVORITES_KEY = 'folio_sonoro_archive_v1';
+const RECENT_TRACKS_KEY = 'folio_sonoro_recent_tracks_v1';
+const PLAY_COUNTS_KEY = 'folio_sonoro_play_counts_v1';
+const PLAYLISTS_KEY = 'folio_sonoro_playlists_v1';
+const FAV_RADIO_KEY = 'folio_sonoro_fav_radio_v1';
 const THEME_KEY = 'folio_sonoro_theme_v1';
 const VOLUME_KEY = 'folio_sonoro_volume_v1';
 const LAST_TRACK_KEY = 'folio_sonoro_last_track_v1';
 const GENRE_KEY = 'folio_sonoro_genre_v1';
+const EQ_KEY = 'folio_sonoro_eq_v1';
+
+const DEFAULT_PLAYLISTS: UserPlaylist[] = [
+  {
+    id: 'pl-late-night',
+    name: 'Sesión de Medianoche',
+    description: 'Electrónica analógica, sintetizadores y jazz nocturno',
+    createdAt: '2026-11-28',
+    tracks: [],
+  },
+  {
+    id: 'pl-hi-fi-test',
+    name: 'Referencia Audiófila HD',
+    description: 'Pistas seleccionadas para probar rango dinámico y escena sonora',
+    createdAt: '2026-11-28',
+    tracks: [],
+  },
+];
 
 export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const engineRef = useRef<EditorialAudioEngine | null>(null);
   if (!engineRef.current) {
     engineRef.current = new EditorialAudioEngine();
   }
+
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((message: string, tone: 'accent' | 'studio' = 'accent') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: String(Date.now()), message, tone });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+    }, 2800);
+  }, []);
 
   const [activeGenreId, setActiveGenreIdState] = useState<GenreId>(() => {
     try {
@@ -95,6 +213,62 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return 0.8;
     }
   });
+
+  const [playbackRate, setPlaybackRateState] = useState<number>(1.0);
+  const [loopStart, setLoopStart] = useState<number | null>(null);
+  const [loopEnd, setLoopEnd] = useState<number | null>(null);
+
+  const clearLoop = useCallback(() => {
+    setLoopStart(null);
+    setLoopEnd(null);
+  }, []);
+
+  const [eqPresetId, setEqPresetIdState] = useState<EqPresetId>(() => {
+    try {
+      const saved = localStorage.getItem(EQ_KEY) as EqPresetId | null;
+      return saved && EQ_PRESETS[saved] ? saved : 'flat';
+    } catch {
+      return 'flat';
+    }
+  });
+
+  const setEqPresetId = useCallback(
+    (id: EqPresetId) => {
+      setEqPresetIdState(id);
+      try {
+        localStorage.setItem(EQ_KEY, id);
+      } catch {
+        // ignorar
+      }
+      notify(`Perfil acústico: ${EQ_PRESETS[id].label}`);
+    },
+    [notify],
+  );
+
+  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
+  const sleepTimeoutRef = useRef<number | null>(null);
+
+  const setSleepTimer = useCallback(
+    (minutes: number | null) => {
+      if (sleepTimeoutRef.current) {
+        window.clearTimeout(sleepTimeoutRef.current);
+        sleepTimeoutRef.current = null;
+      }
+      setSleepTimerMinutes(minutes);
+      if (minutes && minutes > 0) {
+        notify(`Temporizador activado: ${minutes} min`, 'studio');
+        sleepTimeoutRef.current = window.setTimeout(() => {
+          engineRef.current?.pause();
+          setIsPlaying(false);
+          setSleepTimerMinutes(null);
+          notify('Reproducción pausada por temporizador de descanso', 'studio');
+        }, minutes * 60 * 1000);
+      } else if (minutes === null) {
+        notify('Temporizador desactivado');
+      }
+    },
+    [notify],
+  );
 
   const [activeMedia, setActiveMedia] = useState<ActiveMedia | null>(() => {
     try {
@@ -129,9 +303,113 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
 
+  const [favorites, setFavorites] = useState<Track[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAVORITES_KEY);
+      return raw ? (JSON.parse(raw) as Track[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [recentlyPlayed, setRecentlyPlayed] = useState<Track[]>(() => {
+    try {
+      const raw = localStorage.getItem(RECENT_TRACKS_KEY);
+      return raw ? (JSON.parse(raw) as Track[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [playCounts, setPlayCounts] = useState<Record<string, number>>(() => {
+    try {
+      const raw = localStorage.getItem(PLAY_COUNTS_KEY);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [playlists, setPlaylists] = useState<UserPlaylist[]>(() => {
+    try {
+      const raw = localStorage.getItem(PLAYLISTS_KEY);
+      return raw ? (JSON.parse(raw) as UserPlaylist[]) : DEFAULT_PLAYLISTS;
+    } catch {
+      return DEFAULT_PLAYLISTS;
+    }
+  });
+
+  const [favoriteStations, setFavoriteStations] = useState<RadioStation[]>(() => {
+    try {
+      const raw = localStorage.getItem(FAV_RADIO_KEY);
+      return raw ? (JSON.parse(raw) as RadioStation[]) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+    } catch {
+      // ignorar
+    }
+  }, [favorites]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RECENT_TRACKS_KEY, JSON.stringify(recentlyPlayed));
+    } catch {
+      // ignorar
+    }
+  }, [recentlyPlayed]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PLAY_COUNTS_KEY, JSON.stringify(playCounts));
+    } catch {
+      // ignorar
+    }
+  }, [playCounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PLAYLISTS_KEY, JSON.stringify(playlists));
+    } catch {
+      // ignorar
+    }
+  }, [playlists]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAV_RADIO_KEY, JSON.stringify(favoriteStations));
+    } catch {
+      // ignorar
+    }
+  }, [favoriteStations]);
+
+  const mostPlayedTracks = useMemo(() => {
+    const poolMap = new Map<string, Track>();
+    for (const t of [...recentlyPlayed, ...favorites]) {
+      poolMap.set(t.id, t);
+    }
+    return Array.from(poolMap.values()).sort(
+      (a, b) => (playCounts[b.id] || 0) - (playCounts[a.id] || 0),
+    );
+  }, [recentlyPlayed, favorites, playCounts]);
+
   useEffect(() => {
     engineRef.current?.setVolume(volume);
   }, [volume]);
+
+  const setPlaybackRate = useCallback(
+    (rate: number) => {
+      setPlaybackRateState(rate);
+      engineRef.current?.setPlaybackRate(rate);
+      notify(`Velocidad: ${rate}x`);
+    },
+    [notify],
+  );
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -155,22 +433,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const isUnavailable = useCallback((id: string) => unavailableIds.has(id), [unavailableIds]);
 
-  const [favorites, setFavorites] = useState<Track[]>(() => {
-    try {
-      const raw = localStorage.getItem(FAVORITES_KEY);
-      return raw ? (JSON.parse(raw) as Track[]) : [];
-    } catch {
-      return [];
-    }
-  });
-
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       const saved = localStorage.getItem(THEME_KEY);
       if (saved === 'dark' || saved === 'light') return saved;
       return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     } catch {
-      return 'light';
+      return 'dark';
     }
   });
 
@@ -186,14 +455,6 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [theme]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
-    } catch {
-      // ignorar
-    }
-  }, [favorites]);
-
-  useEffect(() => {
     let cancelled = false;
     extractCoverTint(activeMedia?.track?.caratula, activeMedia?.title).then((tint) => {
       if (!cancelled) setActiveTint(tint);
@@ -207,12 +468,15 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     async (track: Track, newQueue?: Track[]) => {
       const engine = engineRef.current!;
       setAudioError(null);
+      clearLoop();
       const activeQueue = newQueue && newQueue.length > 0 ? newQueue : [track];
       setQueue(activeQueue);
 
-      // Detect genre from track tags or artist/title for dynamic genre atmosphere
       const hint = `${track.generos?.join(' ') || ''} ${track.artista} ${track.titulo}`;
       setActiveGenreId(resolveGenreId(hint));
+
+      setRecentlyPlayed((prev) => [track, ...prev.filter((item) => item.id !== track.id)].slice(0, 25));
+      setPlayCounts((prev) => ({ ...prev, [track.id]: (prev[track.id] || 0) + 1 }));
 
       try {
         localStorage.setItem(LAST_TRACK_KEY, JSON.stringify(track));
@@ -263,13 +527,14 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAudioError('Audio temporalmente fuera de servicio para esta entrada.');
       }
     },
-    [markUnavailable, setActiveGenreId],
+    [clearLoop, markUnavailable, setActiveGenreId],
   );
 
   const playRadio = useCallback(
     async (station: RadioStation) => {
       const engine = engineRef.current!;
       setAudioError(null);
+      clearLoop();
       if (station.disponible === false) {
         markUnavailable(station.id);
         setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
@@ -301,7 +566,7 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         setAudioError('Esta emisora se encuentra temporalmente fuera de servicio.');
       }
     },
-    [markUnavailable, setActiveGenreId],
+    [clearLoop, markUnavailable, setActiveGenreId],
   );
 
   const playNext = useCallback(async () => {
@@ -347,12 +612,25 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, []);
 
+  // A-B Segment Loop enforcement during playback
+  useEffect(() => {
+    if (
+      activeMedia?.kind === 'track' &&
+      loopStart !== null &&
+      loopEnd !== null &&
+      loopEnd > loopStart + 0.8 &&
+      currentTime >= loopEnd
+    ) {
+      seek(loopStart);
+    }
+  }, [activeMedia?.kind, currentTime, loopStart, loopEnd, seek]);
+
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !activeMedia) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: activeMedia.title,
       artist: activeMedia.subtitle,
-      album: activeMedia.track?.album || 'Folio Sonoro',
+      album: activeMedia.track?.album || 'Folio Sonoro Studio Pro',
       artwork: activeMedia.track?.caratula
         ? [{ src: activeMedia.track.caratula, sizes: '512x512', type: 'image/jpeg' }]
         : [],
@@ -423,9 +701,13 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [playNext]);
 
-  const addToQueue = useCallback((track: Track) => {
-    setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
-  }, []);
+  const addToQueue = useCallback(
+    (track: Track) => {
+      setQueue((prev) => (prev.some((t) => t.id === track.id) ? prev : [...prev, track]));
+      notify(`Añadida a la cola: ${track.titulo}`);
+    },
+    [notify],
+  );
 
   const removeFromQueue = useCallback((trackId: string) => {
     setQueue((prev) => prev.filter((t) => t.id !== trackId));
@@ -445,15 +727,92 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setQueue((prev) => (activeMedia?.track ? prev.filter((t) => t.id === activeMedia.id) : []));
   }, [activeMedia]);
 
-  const toggleFavorite = useCallback((track: Track) => {
-    setFavorites((prev) =>
-      prev.some((f) => f.id === track.id) ? prev.filter((f) => f.id !== track.id) : [track, ...prev],
-    );
-  }, []);
+  const toggleFavorite = useCallback(
+    (track: Track) => {
+      setFavorites((prev) => {
+        const exists = prev.some((f) => f.id === track.id);
+        notify(
+          exists
+            ? `Eliminada de Favoritos: ${track.titulo}`
+            : `Guardada en Favoritos: ${track.titulo}`,
+        );
+        return exists ? prev.filter((f) => f.id !== track.id) : [track, ...prev];
+      });
+    },
+    [notify],
+  );
 
   const isFavorite = useCallback(
     (trackId: string) => favorites.some((f) => f.id === trackId),
     [favorites],
+  );
+
+  const createPlaylist = useCallback(
+    (name: string, description = 'Colección personalizada'): UserPlaylist => {
+      const newPl: UserPlaylist = {
+        id: `pl-${Date.now()}`,
+        name: name.trim() || 'Nueva Playlist',
+        description: description.trim() || 'Colección personalizada',
+        createdAt: new Date().toISOString().slice(0, 10),
+        tracks: [],
+      };
+      setPlaylists((prev) => [newPl, ...prev]);
+      notify(`Playlist creada: ${newPl.name}`, 'studio');
+      return newPl;
+    },
+    [notify],
+  );
+
+  const deletePlaylist = useCallback(
+    (playlistId: string) => {
+      setPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
+      notify('Playlist eliminada');
+    },
+    [notify],
+  );
+
+  const addTrackToPlaylist = useCallback(
+    (playlistId: string, track: Track) => {
+      setPlaylists((prev) =>
+        prev.map((p) => {
+          if (p.id !== playlistId) return p;
+          if (p.tracks.some((t) => t.id === track.id)) return p;
+          return { ...p, tracks: [track, ...p.tracks] };
+        }),
+      );
+      const target = playlists.find((p) => p.id === playlistId);
+      notify(`Añadida a ${target ? target.name : 'Playlist'}: ${track.titulo}`, 'studio');
+    },
+    [notify, playlists],
+  );
+
+  const removeTrackFromPlaylist = useCallback((playlistId: string, trackId: string) => {
+    setPlaylists((prev) =>
+      prev.map((p) =>
+        p.id === playlistId ? { ...p, tracks: p.tracks.filter((t) => t.id !== trackId) } : p,
+      ),
+    );
+  }, []);
+
+  const toggleFavoriteStation = useCallback(
+    (station: RadioStation) => {
+      setFavoriteStations((prev) => {
+        const exists = prev.some((s) => s.id === station.id);
+        notify(
+          exists
+            ? `Emisora retirada: ${station.nombre}`
+            : `Emisora fijada en tu dial: ${station.nombre}`,
+          'studio',
+        );
+        return exists ? prev.filter((s) => s.id !== station.id) : [station, ...prev];
+      });
+    },
+    [notify],
+  );
+
+  const isFavoriteStation = useCallback(
+    (stationId: string) => favoriteStations.some((s) => s.id === stationId),
+    [favoriteStations],
   );
 
   const toggleTheme = useCallback(() => {
@@ -472,8 +831,32 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       currentTime,
       duration,
       volume,
-      audioError,
+      playbackRate,
+      setPlaybackRate,
+      loopStart,
+      loopEnd,
+      setLoopStart,
+      setLoopEnd,
+      clearLoop,
+      eqPresetId,
+      setEqPresetId,
+      sleepTimerMinutes,
+      setSleepTimer,
       favorites,
+      recentlyPlayed,
+      playCounts,
+      mostPlayedTracks,
+      playlists,
+      favoriteStations,
+      createPlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      toggleFavoriteStation,
+      isFavoriteStation,
+      toast,
+      notify,
+      audioError,
       unavailableIds,
       isUnavailable,
       theme,
@@ -504,8 +887,30 @@ export const PlayerProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       currentTime,
       duration,
       volume,
-      audioError,
+      playbackRate,
+      setPlaybackRate,
+      loopStart,
+      loopEnd,
+      clearLoop,
+      eqPresetId,
+      setEqPresetId,
+      sleepTimerMinutes,
+      setSleepTimer,
       favorites,
+      recentlyPlayed,
+      playCounts,
+      mostPlayedTracks,
+      playlists,
+      favoriteStations,
+      createPlaylist,
+      deletePlaylist,
+      addTrackToPlaylist,
+      removeTrackFromPlaylist,
+      toggleFavoriteStation,
+      isFavoriteStation,
+      toast,
+      notify,
+      audioError,
       unavailableIds,
       isUnavailable,
       theme,

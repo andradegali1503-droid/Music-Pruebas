@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pause, Radio as RadioIcon, RotateCcw, Signal } from 'lucide-react';
+import {
+  Bookmark,
+  Compass,
+  Pause,
+  Radio as RadioIcon,
+  RotateCcw,
+  Signal,
+} from 'lucide-react';
 import { motion } from 'motion/react';
 import { RadioGridSkeleton } from '../components/EditorialSkeletons';
 import { RadioFrequencyVisualizer } from '../components/RadioFrequencyVisualizer';
@@ -38,6 +45,8 @@ export const RadioPage: React.FC = () => {
     isUnavailable,
     activeGenreId,
     setActiveGenreId,
+    toggleFavoriteStation,
+    isFavoriteStation,
   } = usePlayer();
 
   const [genre, setGenre] = useState<GenreId>(activeGenreId || 'jazz');
@@ -78,6 +87,14 @@ export const RadioPage: React.FC = () => {
     return () => controller.abort();
   }, [loadStations]);
 
+  const handleAutoScanFm = () => {
+    const available = stations.filter((s) => s.disponible !== false && !isUnavailable(s.id));
+    if (available.length === 0) return;
+    const currentIdx = available.findIndex((s) => s.id === activeMedia?.id);
+    const nextStation = available[(currentIdx + 1) % available.length];
+    if (nextStation) void playRadio(nextStation);
+  };
+
   const activeRadioStation =
     activeMedia?.kind === 'radio' ? activeMedia.station : undefined;
 
@@ -99,16 +116,26 @@ export const RadioPage: React.FC = () => {
       <div className="border-b border-hairline pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <Eyebrow tone="studio">Radiodifusión en directo · Banda FM / Digital</Eyebrow>
-          <h2 id="radio-heading" className="font-display text-h2 font-bold text-ink mt-1">
+          <h2 id="radio-heading" className="font-display text-h2 font-bold text-ink mt-2">
             En el aire · {currentGenreTheme.label}
           </h2>
           <p className="text-sm sm:text-base text-muted mt-1 max-w-2xl">
-            Cambia de género para transformar la atmósfera cromática y sintonizar emisoras
-            verificadas en tiempo real.
+            Cambia de género para transformar la atmósfera cromática, escanea el dial FM o fija tus
+            emisoras favoritas en tu colección.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 text-sm">
+        <div className="flex flex-wrap items-center gap-2.5 text-sm">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleAutoScanFm}
+            disabled={loading || stations.length === 0}
+          >
+            <Compass className="w-3.5 h-3.5 text-studio" aria-hidden="true" />
+            <span>Auto-Scan FM</span>
+          </Button>
+
           <label htmlFor="radio-country" className="sr-only">
             Filtrar por país
           </label>
@@ -116,7 +143,7 @@ export const RadioPage: React.FC = () => {
             id="radio-country"
             value={country}
             onChange={(e) => setCountry(e.target.value)}
-            className="min-h-[42px] rounded-full bg-elevated border border-hairline px-4 py-2 text-ink focus:border-accent"
+            className="min-h-[40px] rounded-full bg-elevated border border-hairline px-4 py-1.5 text-xs font-medium text-ink focus:border-accent"
           >
             {COUNTRIES.map((c) => (
               <option key={c.code} value={c.code}>
@@ -189,6 +216,8 @@ export const RadioPage: React.FC = () => {
           {stations.map((st, idx) => {
             const active = activeMedia?.kind === 'radio' && activeMedia.id === st.id;
             const outOfService = st.disponible === false || isUnavailable(st.id);
+            const pinned = isFavoriteStation(st.id);
+
             return (
               <SurfaceCard
                 key={st.id}
@@ -280,25 +309,42 @@ export const RadioPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  {outOfService ? (
-                    <Button variant="secondary" size="sm" disabled>
-                      Fuera de servicio
-                    </Button>
-                  ) : (
+                  <div className="flex items-center gap-2">
+                    {outOfService ? (
+                      <Button variant="secondary" size="sm" disabled>
+                        Fuera de servicio
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        active={active && isPlaying}
+                        onClick={() => (active ? void togglePlayPause() : void playRadio(st))}
+                      >
+                        {active && isPlaying ? (
+                          <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{active && isPlaying ? 'Transmitiendo RF' : 'Sintonizar'}</span>
+                      </Button>
+                    )}
+
                     <Button
-                      variant="primary"
-                      size="sm"
-                      active={active && isPlaying}
-                      onClick={() => (active ? void togglePlayPause() : void playRadio(st))}
+                      variant="icon"
+                      active={pinned}
+                      onClick={() => toggleFavoriteStation(st)}
+                      aria-label={
+                        pinned
+                          ? `Quitar ${st.nombre} de emisoras fijadas`
+                          : `Fijar ${st.nombre} en mi dial`
+                      }
+                      className="!w-9 !h-9"
                     >
-                      {active && isPlaying ? (
-                        <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                      ) : (
-                        <RadioIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                      <span>{active && isPlaying ? 'Transmitiendo RF' : 'Sintonizar'}</span>
+                      <Bookmark className="w-3.5 h-3.5" />
                     </Button>
-                  )}
+                  </div>
+
                   <Badge tone={outOfService ? 'muted' : 'studio'}>
                     {outOfService ? 'Sin señal' : currentGenreTheme.freqMhz}
                   </Badge>

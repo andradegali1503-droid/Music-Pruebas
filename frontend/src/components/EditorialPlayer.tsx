@@ -5,14 +5,21 @@ import {
   ArrowLeft,
   ArrowUp,
   ChevronUp,
+  Clock,
+  FolderPlus,
+  Gauge,
   Heart,
   ListMusic,
+  Minus,
   Pause,
   Play,
+  Plus,
   PlusCircle,
   Repeat,
+  Scissors,
   SkipBack,
   SkipForward,
+  Sliders,
   Sparkles,
   Trash2,
   Volume2,
@@ -22,7 +29,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import React, { useRef, useState } from 'react';
-import { usePlayer } from '../state/PlayerContext';
+import {
+  EQ_PRESETS,
+  type EqPresetId,
+  usePlayer,
+} from '../state/PlayerContext';
 import { Badge, Button } from './ui/Primitives';
 
 function formatTime(sec: number): string {
@@ -50,6 +61,16 @@ const PRISM_COLORS = [
   '#FB923C',
 ];
 
+const EQ_BAND_LABELS = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
+const SPEED_OPTIONS = [0.75, 1.0, 1.25, 1.5];
+const SLEEP_OPTIONS: Array<{ label: string; value: number | null }> = [
+  { label: 'Off', value: null },
+  { label: '15m', value: 15 },
+  { label: '30m', value: 30 },
+  { label: '45m', value: 45 },
+  { label: '60m', value: 60 },
+];
+
 interface EditorialPlayerProps {
   onOpenActiveArticle: () => void;
 }
@@ -63,6 +84,19 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
     currentTime,
     duration,
     volume,
+    playbackRate,
+    setPlaybackRate,
+    loopStart,
+    loopEnd,
+    setLoopStart,
+    setLoopEnd,
+    clearLoop,
+    eqPresetId,
+    setEqPresetId,
+    sleepTimerMinutes,
+    setSleepTimer,
+    playlists,
+    addTrackToPlaylist,
     audioError,
     togglePlayPause,
     seek,
@@ -80,13 +114,17 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
 
   const lastVolRef = useRef(0.8);
   const [mobileExpanded, setMobileExpanded] = useState(false);
-  const [visualizerMode, setVisualizerMode] = useState<'spectrum' | 'waveform'>('spectrum');
+  const [visualizerMode, setVisualizerMode] = useState<'spectrum' | 'waveform' | 'dsp'>('spectrum');
+  const [showPlaylistPicker, setShowPlaylistPicker] = useState(false);
 
   if (!activeMedia) return null;
 
   const isRadio = activeMedia.kind === 'radio';
-  const maxVal = duration > 0 ? duration : 100;
+  const maxVal = duration > 0 ? duration : 30;
   const saved = activeMedia.track ? isFavorite(activeMedia.track.id) : false;
+  const currentEq = EQ_PRESETS[eqPresetId] || EQ_PRESETS.flat;
+  const hasActiveLoop = loopStart !== null && loopEnd !== null && loopEnd > loopStart;
+  const loopLength = hasActiveLoop ? Math.max(0, (loopEnd ?? 0) - (loopStart ?? 0)) : duration;
 
   const handleToggleMute = () => {
     if (volume > 0) {
@@ -99,19 +137,19 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
 
   return (
     <>
-      {/* FULL-SCREEN MOBILE HD-AUDIO VISUALIZER DRAWER (Modeled after Phone 1 "Better Man" & Phone 2 "Love Story") */}
+      {/* FULL-SCREEN HD-AUDIO STUDIO PLAYER DRAWER (Phone 1 Prism Wave + A-B Loop | Phone 2 Reflected EQ | Studio DSP) */}
       <AnimatePresence>
         {mobileExpanded && (
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label="Reproductor HD-Audio a pantalla completa"
+            aria-label="Consola HD-Audio a pantalla completa"
             initial={{ opacity: 0, y: '100%' }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
-            transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
             style={{ backgroundImage: genreTheme.bgGradient }}
-            className="fixed inset-0 z-50 flex flex-col justify-between p-5 sm:p-8 text-white overflow-hidden genre-smooth-bg"
+            className="fixed inset-0 z-50 flex flex-col justify-between p-5 sm:p-8 text-white overflow-y-auto genre-smooth-bg"
           >
             {/* Ambient Genre Glow */}
             <div
@@ -120,14 +158,14 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
               className="pointer-events-none absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 rounded-full blur-3xl opacity-50 transition-all duration-700"
             />
 
-            {/* Top Header Row (Phone 2: Back arrow, Track Title & Subtitle, Mode Switcher) */}
-            <div className="relative z-10 flex items-center justify-between gap-3 pt-2">
+            {/* Top Header Row */}
+            <div className="relative z-10 flex items-center justify-between gap-3 pt-1 max-w-2xl mx-auto w-full">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => setMobileExpanded(false)}
                   aria-label="Minimizar reproductor"
-                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
@@ -139,31 +177,61 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              {/* 3 Mode Switcher Pills: EQ Reflect (Phone 2) | Prism Cut (Phone 1) | Studio DSP */}
+              <div className="flex items-center gap-1.5 bg-black/35 p-1 rounded-full border border-white/15 shrink-0">
                 <button
                   type="button"
-                  onClick={() =>
-                    setVisualizerMode((m) => (m === 'spectrum' ? 'waveform' : 'spectrum'))
+                  onClick={() => setVisualizerMode('spectrum')}
+                  style={
+                    visualizerMode === 'spectrum'
+                      ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                      : undefined
                   }
-                  aria-label="Cambiar modo de espectro visual"
-                  style={{
-                    borderColor: genreTheme.accentHex,
-                    color: genreTheme.accentHex,
-                  }}
-                  className="px-3 py-1.5 rounded-full bg-black/30 border text-xs font-mono font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                    visualizerMode === 'spectrum' ? 'shadow-sm' : 'text-white/75 hover:text-white'
+                  }`}
                 >
-                  <Waves className="w-3.5 h-3.5" />
-                  <span>{visualizerMode === 'spectrum' ? 'EQ REFLECT' : 'PRISM WAVE'}</span>
+                  <Waves className="w-3 h-3" />
+                  <span>EQ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisualizerMode('waveform')}
+                  style={
+                    visualizerMode === 'waveform'
+                      ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                      : undefined
+                  }
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                    visualizerMode === 'waveform' ? 'shadow-sm' : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  <Scissors className="w-3 h-3" />
+                  <span>PRISM</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisualizerMode('dsp')}
+                  style={
+                    visualizerMode === 'dsp'
+                      ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                      : undefined
+                  }
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-mono font-bold transition-all cursor-pointer flex items-center gap-1 ${
+                    visualizerMode === 'dsp' ? 'shadow-sm' : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  <Sliders className="w-3 h-3" />
+                  <span>DSP</span>
                 </button>
               </div>
             </div>
 
-            {/* Center HD-Audio Visualizer Canvas (Mode 1: Phone 2 Reflected Equalizer + Peak Dots | Mode 2: Phone 1 Rainbow Prism Waveform) */}
-            <div className="relative z-10 my-auto py-6 flex flex-col items-center justify-center">
+            {/* Center HD-Audio Visualizer Canvas */}
+            <div className="relative z-10 my-auto py-4 flex flex-col items-center justify-center max-w-xl mx-auto w-full">
               {visualizerMode === 'spectrum' ? (
-                /* PHONE 2 ("Love Story"): Multi-Band Equalizer with Floating Peak Dots & Mirror Reflection */
-                <div className="w-full max-w-md mx-auto px-2">
-                  {/* Upper Bars + Peak Dots */}
+                /* MODE 1 — PHONE 2 ("Love Story"): Multi-Band Equalizer with Floating Peak Dots & Mirror Reflection */
+                <div className="w-full px-2">
                   <div className="flex items-end justify-between gap-1.5 h-44 px-2">
                     {SPECTRUM_SEEDS.map((seed, idx) => {
                       const targetH = isPlaying ? Math.max(20, Math.round(seed * 100)) : 18;
@@ -254,19 +322,18 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                     })}
                   </div>
                 </div>
-              ) : (
-                /* PHONE 1 ("Better Man"): Symmetric Rainbow Prism Waveform + Playhead Marker */
-                <div className="w-full max-w-md mx-auto px-2 space-y-4">
+              ) : visualizerMode === 'waveform' ? (
+                /* MODE 2 — PHONE 1 ("Better Man"): Rainbow Prism Waveform + Start time / End time A-B Loop Cutter */
+                <div className="w-full px-2 space-y-4">
                   {/* Time Ruler Header */}
-                  <div className="flex justify-between font-mono text-[10px] text-white/55 px-1">
+                  <div className="flex justify-between font-mono text-[10px] text-white/60 px-1">
                     <span>00:00</span>
-                    <span>00:10</span>
-                    <span>00:20</span>
-                    <span>00:30</span>
+                    <span>{formatTime(maxVal * 0.33)}</span>
+                    <span>{formatTime(maxVal * 0.66)}</span>
+                    <span>{formatTime(maxVal)}</span>
                   </div>
 
-                  <div className="relative h-52 bg-black/35 rounded-2xl border border-white/15 px-3 flex items-center justify-between gap-[3px] overflow-hidden">
-                    {/* Center Glowing Core Beam */}
+                  <div className="relative h-44 bg-black/35 rounded-2xl border border-white/15 px-3 flex items-center justify-between gap-[3px] overflow-hidden">
                     <div
                       aria-hidden="true"
                       className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-3 bg-white/30 blur-md pointer-events-none"
@@ -302,23 +369,251 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                       );
                     })}
                   </div>
+
+                  {/* A-B Segment Loop Controls (Directly inspired by Phone 1 "Better Man": Start time / Length / End time) */}
+                  {!isRadio && (
+                    <div className="p-3.5 rounded-2xl bg-black/30 border border-white/15 space-y-3">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-1.5 font-mono text-white/80">
+                          <button
+                            type="button"
+                            onClick={() => seek(Math.max(0, currentTime - 0.5))}
+                            aria-label="Retroceder 0.5 segundos"
+                            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <span className="px-2 font-bold text-white">
+                            {currentTime.toFixed(1)}s
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => seek(Math.min(maxVal, currentTime + 0.5))}
+                            aria-label="Avanzar 0.5 segundos"
+                            className="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        {hasActiveLoop && (
+                          <button
+                            type="button"
+                            onClick={clearLoop}
+                            className="text-[11px] font-mono text-amber-300 underline cursor-pointer"
+                          >
+                            Limpiar bucle A-B
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 items-center text-center">
+                        <button
+                          type="button"
+                          onClick={() => setLoopStart(Number(currentTime.toFixed(1)))}
+                          style={{
+                            backgroundColor:
+                              loopStart !== null ? genreTheme.accentHex : 'rgba(255,255,255,0.12)',
+                            color: loopStart !== null ? '#0f172a' : '#ffffff',
+                          }}
+                          className="py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer"
+                        >
+                          Start time
+                          <span className="block text-[10px] opacity-80">
+                            {loopStart !== null ? `${loopStart.toFixed(1)}s` : 'Marcar A'}
+                          </span>
+                        </button>
+
+                        <div className="font-mono text-xs text-white/85">
+                          <span className="block font-bold text-sm">
+                            {formatTime(loopLength)}
+                          </span>
+                          <span className="text-[10px] text-white/60">Length</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLoopEnd(
+                              Number(
+                                Math.max((loopStart ?? 0) + 1.5, currentTime).toFixed(1),
+                              ),
+                            )
+                          }
+                          style={{
+                            backgroundColor:
+                              loopEnd !== null ? genreTheme.accentHex : 'rgba(255,255,255,0.12)',
+                            color: loopEnd !== null ? '#0f172a' : '#ffffff',
+                          }}
+                          className="py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all cursor-pointer"
+                        >
+                          End time
+                          <span className="block text-[10px] opacity-80">
+                            {loopEnd !== null ? `${loopEnd.toFixed(1)}s` : 'Marcar B'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* MODE 3 — STUDIO DSP, EQUALIZER PRESETS, PLAYBACK SPEED & SLEEP TIMER */
+                <div className="w-full px-2 space-y-4">
+                  {/* 5-Band EQ Curve Visualizer */}
+                  <div className="p-4 rounded-2xl bg-black/35 border border-white/15 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="font-mono text-[10px] uppercase tracking-widest text-white/65">
+                          STUDIO ACOUSTIC DSP
+                        </span>
+                        <h3 className="font-display text-lg font-bold text-white">
+                          {currentEq.label}
+                        </h3>
+                        <p className="text-xs text-white/70">{currentEq.subtitle}</p>
+                      </div>
+                      <span
+                        style={{ color: genreTheme.accentHex }}
+                        className="font-mono text-xs font-bold"
+                      >
+                        24-BIT / HD
+                      </span>
+                    </div>
+
+                    {/* 5 Band Sliders Visual */}
+                    <div className="grid grid-cols-5 gap-3 pt-2 pb-1 text-center">
+                      {currentEq.bands.map((dbVal, i) => {
+                        const pct = Math.round(((dbVal + 6) / 12) * 100);
+                        return (
+                          <div key={EQ_BAND_LABELS[i]} className="flex flex-col items-center gap-2">
+                            <span className="font-mono text-[10px] text-white/80">
+                              {dbVal > 0 ? `+${dbVal}` : dbVal}dB
+                            </span>
+                            <div className="w-2.5 h-24 rounded-full bg-white/15 relative overflow-hidden flex items-end">
+                              <motion.div
+                                animate={{ height: `${pct}%` }}
+                                transition={{ duration: 0.35 }}
+                                style={{ backgroundColor: genreTheme.accentHex }}
+                                className="w-full rounded-full"
+                              />
+                            </div>
+                            <span className="font-mono text-[10px] text-white/65">
+                              {EQ_BAND_LABELS[i]}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* EQ Preset Chips */}
+                    <div className="flex flex-wrap gap-1.5 pt-2 border-t border-white/10">
+                      {(Object.keys(EQ_PRESETS) as EqPresetId[]).map((id) => {
+                        const p = EQ_PRESETS[id];
+                        const active = eqPresetId === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setEqPresetId(id)}
+                            style={
+                              active
+                                ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                                : undefined
+                            }
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                              active
+                                ? 'shadow-sm'
+                                : 'bg-white/10 text-white/80 hover:bg-white/20'
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Playback Speed & Sleep Timer Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-black/30 border border-white/15 space-y-2">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-white/75 uppercase">
+                        <Gauge className="w-3.5 h-3.5" style={{ color: genreTheme.accentHex }} />
+                        <span>Velocidad / Pitch</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {SPEED_OPTIONS.map((spd) => (
+                          <button
+                            key={spd}
+                            type="button"
+                            onClick={() => setPlaybackRate(spd)}
+                            style={
+                              playbackRate === spd
+                                ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                                : undefined
+                            }
+                            className={`flex-1 py-1.5 rounded-lg font-mono text-xs font-bold cursor-pointer ${
+                              playbackRate === spd ? '' : 'bg-white/10 text-white/80'
+                            }`}
+                          >
+                            {spd}x
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-black/30 border border-white/15 space-y-2">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] text-white/75 uppercase">
+                        <Clock className="w-3.5 h-3.5" style={{ color: genreTheme.accentHex }} />
+                        <span>Sleep Timer</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {SLEEP_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => setSleepTimer(opt.value)}
+                            style={
+                              sleepTimerMinutes === opt.value
+                                ? { backgroundColor: genreTheme.accentHex, color: '#0f172a' }
+                                : undefined
+                            }
+                            className={`flex-1 py-1.5 rounded-lg font-mono text-[11px] font-bold cursor-pointer ${
+                              sleepTimerMinutes === opt.value ? '' : 'bg-white/10 text-white/80'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* Genre & Source Pill */}
-              <div className="mt-6 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-mono">
+              {/* Active Metadata Pill */}
+              <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/15 text-xs font-mono">
                 <Sparkles className="w-3.5 h-3.5" style={{ color: genreTheme.accentHex }} />
                 <span>{genreTheme.label.toUpperCase()}</span>
                 <span>·</span>
-                <span className="text-white/80">{activeMedia.sourceLabel}</span>
+                <span>{currentEq.label}</span>
+                {playbackRate !== 1 && (
+                  <>
+                    <span>·</span>
+                    <span style={{ color: genreTheme.accentHex }}>{playbackRate}x</span>
+                  </>
+                )}
+                {sleepTimerMinutes && (
+                  <>
+                    <span>·</span>
+                    <span className="text-amber-300">⏱ {sleepTimerMinutes}m</span>
+                  </>
+                )}
               </div>
             </div>
 
-            {/* Bottom Controls Section (Phone 2: Heart, Add, ficha, Golden Slider & Transport Controls) */}
-            <div className="relative z-10 space-y-5 pb-4 max-w-md mx-auto w-full">
-              {/* Action Icons Row */}
-              <div className="flex items-center justify-between px-1">
-                <div className="flex items-center gap-4">
+            {/* Bottom Controls Section */}
+            <div className="relative z-10 space-y-4 pb-2 max-w-md mx-auto w-full">
+              <div className="flex items-center justify-between px-1 relative">
+                <div className="flex items-center gap-2.5">
                   {activeMedia.track && (
                     <button
                       type="button"
@@ -333,6 +628,42 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                       />
                     </button>
                   )}
+
+                  {activeMedia.track && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setShowPlaylistPicker((v) => !v)}
+                        aria-label="Guardar en una playlist"
+                        className="h-10 px-3.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <FolderPlus className="w-4 h-4" />
+                        <span>A Playlist</span>
+                      </button>
+
+                      {showPlaylistPicker && (
+                        <div className="absolute bottom-12 left-0 w-56 rounded-2xl bg-slate-950/95 border border-white/20 p-2.5 shadow-2xl z-30 space-y-1">
+                          <div className="text-[10px] font-mono uppercase text-white/60 px-2 py-1">
+                            Guardar en playlist:
+                          </div>
+                          {playlists.map((pl) => (
+                            <button
+                              key={pl.id}
+                              type="button"
+                              onClick={() => {
+                                addTrackToPlaylist(pl.id, activeMedia.track!);
+                                setShowPlaylistPicker(false);
+                              }}
+                              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-white hover:bg-white/15 truncate cursor-pointer"
+                            >
+                              {pl.name} ({pl.tracks.length})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {activeMedia.track && (
                     <button
                       type="button"
@@ -340,10 +671,10 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                         setMobileExpanded(false);
                         onOpenActiveArticle();
                       }}
-                      className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
+                      className="h-10 px-3.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
                     >
                       <PlusCircle className="w-4 h-4" />
-                      <span>Ver letra y ficha</span>
+                      <span>Letra y Ficha</span>
                     </button>
                   )}
                 </div>
@@ -351,7 +682,7 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                 <span className="font-mono text-xs text-white/75">{genreTheme.freqMhz}</span>
               </div>
 
-              {/* Golden Scrubber Bar (Like Phone 2: 01:28 ----(O)---- 03:20) */}
+              {/* Golden Scrubber Bar */}
               {!isRadio && (
                 <div className="flex items-center gap-3">
                   <span className="font-mono text-xs text-white/80 w-11">
@@ -387,14 +718,16 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                 </div>
               )}
 
-              {/* Transport Buttons Row (Repeat, Prev, Play/Pause, Next, Queue) */}
+              {/* Transport Buttons Row */}
               <div className="flex items-center justify-between px-2 pt-1">
                 <button
                   type="button"
                   onClick={() =>
-                    setVisualizerMode((m) => (m === 'spectrum' ? 'waveform' : 'spectrum'))
+                    setVisualizerMode((m) =>
+                      m === 'spectrum' ? 'waveform' : m === 'waveform' ? 'dsp' : 'spectrum',
+                    )
                   }
-                  aria-label="Alternar visualizador"
+                  aria-label="Cambiar vista del reproductor"
                   className="w-10 h-10 rounded-full flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
                 >
                   <Repeat className="w-5 h-5" />
@@ -448,7 +781,7 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
         )}
       </AnimatePresence>
 
-      {/* DOCKED BOTTOM MINI-PLAYER BAR (Modeled after Center Phone 3 bottom bar: Cover + Title + "Tap to open HD Spectrum" + Play/Next/Queue) */}
+      {/* DOCKED BOTTOM MINI-PLAYER BAR */}
       <aside
         aria-label="Consola de reproducción"
         className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 inset-x-0 lg:inset-x-4 z-40 pointer-events-none"
@@ -460,7 +793,6 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
           }}
           className="pointer-events-auto max-w-5xl mx-auto lg:rounded-card bg-elevated/95 backdrop-blur-xl border-t lg:border shadow-player overflow-hidden genre-smooth-bg"
         >
-          {/* Barra de progreso táctil */}
           {!isRadio && (
             <Slider.Root
               aria-label="Progreso de reproducción"
@@ -493,13 +825,12 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
               isRadio ? 'py-3' : 'pb-2.5 pt-1'
             }`}
           >
-            {/* Carátula estable + indicador de nivel + info */}
             <div className="flex items-center gap-3 min-w-0 flex-1">
               {activeMedia.track?.caratula ? (
                 <button
                   type="button"
                   onClick={() => setMobileExpanded(true)}
-                  aria-label="Abrir visualizador de espectro HD"
+                  aria-label="Abrir consola HD-Audio"
                   className="w-12 h-12 rounded-media overflow-hidden border shrink-0 cursor-pointer relative shadow-sm transition-colors"
                   style={{
                     borderColor: isPlaying ? genreTheme.accentHex : undefined,
@@ -515,7 +846,7 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                 <button
                   type="button"
                   onClick={() => setMobileExpanded(true)}
-                  aria-label="Abrir visualizador de espectro HD"
+                  aria-label="Abrir consola HD-Audio"
                   className="w-12 h-12 rounded-media bg-surface border border-hairline flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <div className="flex items-end gap-0.5 h-4" aria-hidden="true">
@@ -560,6 +891,11 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                       {formatTime(currentTime)} / {formatTime(duration)}
                     </span>
                   )}
+                  {hasActiveLoop && (
+                    <span className="font-mono text-[10px] text-accent font-bold">
+                      LOOP A-B
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-baseline gap-2 truncate">
@@ -579,7 +915,7 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
                   onClick={() => setMobileExpanded(true)}
                   className="sm:hidden text-[11px] text-muted truncate flex items-center gap-1 cursor-pointer"
                 >
-                  <span className="truncate">{activeMedia.subtitle} · Toca para espectro HD</span>
+                  <span className="truncate">{activeMedia.subtitle} · Consola HD &amp; DSP</span>
                   <ChevronUp className="w-3 h-3 shrink-0" />
                 </button>
                 {audioError && (
@@ -590,12 +926,11 @@ export const EditorialPlayer: React.FC<EditorialPlayerProps> = ({ onOpenActiveAr
               </div>
             </div>
 
-            {/* Controles táctiles */}
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               <Button
                 variant="icon"
                 onClick={() => setMobileExpanded(true)}
-                aria-label="Abrir espectro HD-Audio"
+                aria-label="Abrir espectro HD-Audio y DSP"
                 className="!border-transparent !bg-transparent"
               >
                 <Waves className="w-4 h-4" style={{ color: genreTheme.accentHex }} />

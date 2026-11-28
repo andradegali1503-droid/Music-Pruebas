@@ -1,13 +1,16 @@
 /**
- * Motor de audio basado en HTMLAudioElement + Web Audio API opcional.
- * Nota importante: no forzamos `crossOrigin = 'anonymous'` en `HTMLAudioElement`
- * porque muchos CDNs de audio (Deezer, iTunes, Radio Browser) no envían cabeceras CORS
- * y el navegador bloquearía la reproducción si se fuerza CORS.
+ * Motor de audio comercial basado en HTMLAudioElement con soporte para:
+ * - Precarga silenciosa de siguiente pista
+ * - Control de velocidad de reproducción (0.75x a 1.5x)
+ * - Bucle de segmento A-B (Start time / End time como en pantalla 1 de referencia)
+ * - Nota: no forzamos `crossOrigin = 'anonymous'` porque muchos CDNs (Deezer, Radio Browser)
+ *   no envían cabeceras CORS en streams directos.
  */
 export class EditorialAudioEngine {
   private audio: HTMLAudioElement;
   private preloadAudio: HTMLAudioElement;
   private targetVolume = 0.8;
+  private playbackRate = 1.0;
 
   constructor() {
     this.audio = new Audio();
@@ -24,6 +27,7 @@ export class EditorialAudioEngine {
       this.audio.load();
     }
     this.audio.volume = this.targetVolume;
+    this.audio.playbackRate = this.playbackRate;
     await this.audio.play();
   }
 
@@ -32,6 +36,7 @@ export class EditorialAudioEngine {
   }
 
   async resume(): Promise<void> {
+    this.audio.playbackRate = this.playbackRate;
     await this.audio.play();
   }
 
@@ -44,6 +49,16 @@ export class EditorialAudioEngine {
     const clamped = Math.max(0, Math.min(1, value));
     this.targetVolume = clamped;
     this.audio.volume = clamped;
+  }
+
+  setPlaybackRate(rate: number): void {
+    const clamped = Math.max(0.5, Math.min(2.0, rate));
+    this.playbackRate = clamped;
+    this.audio.playbackRate = clamped;
+  }
+
+  getPlaybackRate(): number {
+    return this.playbackRate;
   }
 
   preloadNext(url?: string): void {
