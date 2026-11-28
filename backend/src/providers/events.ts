@@ -113,34 +113,38 @@ export class EventsProvider {
     }
 
     // Fallback público sin clave usando eventos registrados en MusicBrainz
-    const mbUrl = `https://musicbrainz.org/ws/2/event/?query=artist:${encodeURIComponent(artist)}&limit=8&fmt=json`;
-    const data = await this.mbEventsResilience.execute(async (signal) => {
-      const res = await fetch(mbUrl, {
-        signal,
-        headers: {
-          'User-Agent': env.MUSICBRAINZ_USER_AGENT,
-          Accept: 'application/json',
-        },
+    try {
+      const mbUrl = `https://musicbrainz.org/ws/2/event/?query=artist:${encodeURIComponent(artist)}&limit=8&fmt=json`;
+      const data = await this.mbEventsResilience.execute(async (signal) => {
+        const res = await fetch(mbUrl, {
+          signal,
+          headers: {
+            'User-Agent': env.MUSICBRAINZ_USER_AGENT,
+            Accept: 'application/json',
+          },
+        });
+        if (!res.ok) throw new Error(`MusicBrainz Events HTTP ${res.status}`);
+        return (await res.json()) as { events?: MusicBrainzEventRaw[] };
       });
-      if (!res.ok) throw new Error(`MusicBrainz Events HTTP ${res.status}`);
-      return (await res.json()) as { events?: MusicBrainzEventRaw[] };
-    });
 
-    const eventos: ConcertEvent[] = (data.events ?? []).slice(0, 8).map((ev) => {
-      const place = ev.relations?.find((r) => r.place)?.place;
-      return {
-        id: ev.id,
-        artista: artist,
-        titulo: ev.name || `${artist} (${ev.type ?? 'Directo'})`,
-        fecha: ev['life-span']?.begin || 'Archivo histórico',
-        recinto: place?.name || 'Recinto no especificado',
-        ciudad: place?.area?.name || '',
-        pais: '',
-        url: `https://musicbrainz.org/event/${ev.id}`,
-        fuente: 'musicbrainz',
-      };
-    });
+      const eventos: ConcertEvent[] = (data.events ?? []).slice(0, 8).map((ev) => {
+        const place = ev.relations?.find((r) => r.place)?.place;
+        return {
+          id: ev.id,
+          artista: artist,
+          titulo: ev.name || `${artist} (${ev.type ?? 'Directo'})`,
+          fecha: ev['life-span']?.begin || 'Archivo histórico',
+          recinto: place?.name || 'Recinto no especificado',
+          ciudad: place?.area?.name || '',
+          pais: '',
+          url: `https://musicbrainz.org/event/${ev.id}`,
+          fuente: 'musicbrainz',
+        };
+      });
 
-    return { eventos, fuente: 'musicbrainz' };
+      return { eventos, fuente: 'musicbrainz' };
+    } catch {
+      return { eventos: [], fuente: 'musicbrainz' };
+    }
   }
 }

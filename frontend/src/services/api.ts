@@ -222,12 +222,13 @@ export async function getLyrics(
     const best = list.find((item) => item.syncedLyrics || item.plainLyrics);
     if (!best) throw new Error('No se encontraron letras para esta pista');
     return {
-      trackTitle: best.trackName || track,
-      artistName: best.artistName || artist || '',
-      plainLyrics: best.plainLyrics,
-      syncedLyrics: best.syncedLyrics,
+      track: best.trackName || track,
+      artist: best.artistName || artist || '',
+      plainLyrics: best.plainLyrics ?? null,
+      syncedLyrics: best.syncedLyrics ?? null,
       instrumental: Boolean(best.instrumental),
       fuente: 'lrclib',
+      completaPermitida: true,
       cached: false,
     };
   }
