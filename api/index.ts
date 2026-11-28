@@ -5,20 +5,40 @@ let appPromise: ReturnType<typeof buildApp> | null = null;
 
 async function getApp() {
   if (!appPromise) {
-    appPromise = buildApp().then(async (app) => {
-      await app.ready();
-      return app;
-    });
+    appPromise = buildApp()
+      .then(async (app) => {
+        await app.ready();
+        return app;
+      })
+      .catch((err) => {
+        appPromise = null;
+        throw err;
+      });
   }
   return appPromise;
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
-  // Elimina el prefijo /api para coincidir con las rutas de Fastify (/search, /health, etc.)
-  if (req.url) {
-    req.url = req.url.replace(/^\/api(?=\/|$|\?)/, '') || '/';
-  }
+  try {
+    if (req.url) {
+      req.url = req.url.replace(/^\/api(?=\/|$|\?)/, '') || '/';
+    }
 
-  const app = await getApp();
-  app.server.emit('request', req, res);
+    const app = await getApp();
+    app.server.emit('request', req, res);
+  } catch (err) {
+    console.error('[API Serverless Error]:', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          error: {
+            code: 'BACKEND_INIT_ERROR',
+            message: 'El servidor backend se está reiniciando. Reintenta en unos segundos.',
+          },
+        }),
+      );
+    }
+  }
 }

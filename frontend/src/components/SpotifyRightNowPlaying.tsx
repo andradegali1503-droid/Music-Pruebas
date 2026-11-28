@@ -231,3 +231,4 @@ export const SpotifyRightNowPlaying: React.FC<SpotifyRightNowPlayingProps> = ({
     </aside>
   );
 };
+

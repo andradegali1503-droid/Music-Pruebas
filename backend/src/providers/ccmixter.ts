@@ -55,12 +55,18 @@ export class CcMixterProvider implements MusicProvider {
       .map((item) => {
         const titulo = item.upload_name?.trim() || 'Sin título';
         const artista = (item.user_real_name || item.user_name || 'Artista ccMixter').trim();
-        const audioUrl = item.files![0].download_url!;
+        const mp3File =
+          item.files?.find((f) => f.download_url?.toLowerCase().endsWith('.mp3')) ??
+          item.files?.[0];
+        const rawAudioUrl = mp3File?.download_url || '';
+        const audioUrl = rawAudioUrl.replace(/^http:\/\//i, 'https://');
 
         const source: TrackSource = {
           proveedor: 'ccmixter',
           idExterno: String(item.upload_id),
-          url: item.file_page_url || `https://ccmixter.org/files/${item.user_name}/${item.upload_id}`,
+          url:
+            item.file_page_url?.replace(/^http:\/\//i, 'https://') ||
+            `https://ccmixter.org/files/${item.user_name}/${item.upload_id}`,
           audioUrl,
           tipoAudio: 'full',
           calidad: 80,

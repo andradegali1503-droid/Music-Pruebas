@@ -24,13 +24,26 @@ interface CheckRow {
   detalle: string;
 }
 
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
 async function verifyAudioUrl(url?: string): Promise<boolean> {
   if (!url) return false;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 3500);
   try {
-    const res = await fetch(url, { method: 'GET', signal: ctrl.signal, redirect: 'follow' });
-    const ok = res.ok;
+    const parsedUrl = new URL(url);
+    const res = await fetch(url, {
+      method: 'GET',
+      signal: ctrl.signal,
+      redirect: 'follow',
+      headers: {
+        'User-Agent': BROWSER_UA,
+        Referer: `${parsedUrl.protocol}//${parsedUrl.host}/`,
+        Accept: 'audio/*,*/*;q=0.8',
+      },
+    });
+    const ok = res.ok || res.status === 206;
     await res.body?.cancel();
     return ok;
   } catch {

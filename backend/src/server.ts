@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
@@ -42,7 +44,8 @@ export async function buildApp() {
   });
 
   await app.register(cors, {
-    origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+    origin: true,
+    credentials: true,
   });
 
   await app.register(compress);
@@ -140,13 +143,31 @@ export async function buildApp() {
   return app;
 }
 
-const normalizedArgv1 = process.argv[1]?.replace(/\\/g, '/');
-const isMain = Boolean(normalizedArgv1 && import.meta.url.endsWith(normalizedArgv1));
+// Evitar que rechazos asíncronos de terceros tumben el proceso Node
+process.on('unhandledRejection', (reason) => {
+  console.error('[Backend] Unhandled Rejection interceptado:', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[Backend] Uncaught Exception interceptada:', err);
+});
+
+const currentFilePath = fileURLToPath(import.meta.url).toLowerCase();
+const entryFilePath = process.argv[1] ? path.resolve(process.argv[1]).toLowerCase() : '';
+const isMain = Boolean(
+  entryFilePath &&
+    (currentFilePath === entryFilePath ||
+      entryFilePath.endsWith('/server.ts') ||
+      entryFilePath.endsWith('\\server.ts') ||
+      entryFilePath.endsWith('/server.js') ||
+      entryFilePath.endsWith('\\server.js')),
+);
+
 if (isMain) {
   buildApp()
     .then((app) => app.listen({ port: env.PORT, host: env.HOST }))
     .catch((err) => {
-      console.error(err);
+      console.error('Error al iniciar el servidor Fastify:', err);
       process.exit(1);
     });
 }

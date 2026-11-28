@@ -15,13 +15,17 @@ interface RadioBrowserStationRaw {
   codec?: string;
   bitrate?: number;
   favicon?: string;
+  lastcheckok?: number;
 }
+
+const STREAM_PROBE_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export class RadioBrowserProvider {
   readonly name = 'radiobrowser' as const;
   private readonly resilience = new ProviderResilience('radiobrowser', {
     timeoutMs: env.PROVIDER_TIMEOUT_MS,
-    minIntervalMs: 150,
+    minIntervalMs: 120,
   });
 
   isEnabled(): boolean {
@@ -32,35 +36,11 @@ export class RadioBrowserProvider {
     return this.resilience.getHealth(this.isEnabled());
   }
 
-  private cachedHosts: string[] | null = null;
-
-  private async discoverHosts(signal: AbortSignal): Promise<string[]> {
-    if (this.cachedHosts && this.cachedHosts.length > 0) return this.cachedHosts;
-    try {
-      const res = await fetch('https://all.api.radio-browser.info/json/servers', {
-        signal,
-        headers: { 'User-Agent': env.MUSICBRAINZ_USER_AGENT },
-      });
-      if (res.ok) {
-        const servers = (await res.json()) as Array<{ name?: string }>;
-        const unique = Array.from(
-          new Set(
-            servers
-              .map((s) => s.name?.trim())
-              .filter((n): n is string => Boolean(n))
-              .map((n) => `https://${n}`),
-          ),
-        ).slice(0, 4);
-        if (unique.length > 0) {
-          this.cachedHosts = unique;
-          return unique;
-        }
-      }
-    } catch {
-      // Fallback a nodos conocidos si el descubrimiento falla
-    }
-    return ['https://de1.api.radio-browser.info', 'https://nl1.api.radio-browser.info'];
-  }
+  private cachedHosts = [
+    'https://de1.api.radio-browser.info',
+    'https://nl1.api.radio-browser.info',
+    'https://at1.api.radio-browser.info',
+  ];
 
   async searchStations(params: {
     genre?: string;
@@ -69,6 +49,7 @@ export class RadioBrowserProvider {
   }): Promise<RadioStation[]> {
     const query = new URLSearchParams({
       hidebroken: 'true',
+      is_https: 'true',
       order: 'votes',
       reverse: 'true',
       limit: String(Math.min(params.limit ?? 18, 30)),
@@ -77,9 +58,8 @@ export class RadioBrowserProvider {
     if (params.country) query.set('countrycode', params.country.trim().toUpperCase());
 
     const list = await this.resilience.execute(async (signal) => {
-      const hosts = await this.discoverHosts(signal);
       let lastErr: unknown;
-      for (const host of hosts) {
+      for (const host of this.cachedHosts) {
         try {
           const res = await fetch(`${host}/json/stations/search?${query.toString()}`, {
             signal,
@@ -96,11 +76,17 @@ export class RadioBrowserProvider {
 
     const candidates = (list ?? []).filter((s) => Boolean(s.url_resolved || s.url));
 
-    // Verificar rápidamente qué streams HTTPS responden de verdad para marcar los caídos como fuera de servicio
+    // Sondeamos con User-Agent de navegador solo las primeras 4 emisoras para no saturar sockets ni agotar timeouts
     const checked = await Promise.all(
-      candidates.map(async (s) => {
+      candidates.map(async (s, index) => {
         const streamUrl = s.url_resolved || s.url;
-        const disponible = await this.probeStream(streamUrl, s.codec);
+        const isHttpsAndValidCodec =
+          streamUrl.startsWith('https://') && !(s.codec && /opus/i.test(s.codec));
+        const disponible =
+          index < 4
+            ? await this.probeStream(streamUrl, s.codec)
+            : isHttpsAndValidCodec && s.lastcheckok !== 0;
+
         return {
           id: s.stationuuid,
           nombre: s.name?.trim() || 'Emisora sin nombre',
@@ -128,18 +114,21 @@ export class RadioBrowserProvider {
 
   private async probeStream(streamUrl: string, codec?: string): Promise<boolean> {
     if (!streamUrl.startsWith('https://')) return false;
-    // Algunos navegadores/sistemas tienen problemas con OGG/Opus en stream directo si no es MP3/AAC
     if (codec && /opus/i.test(codec)) return false;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1600);
+    const timer = setTimeout(() => controller.abort(), 1400);
     try {
       const res = await fetch(streamUrl, {
         method: 'GET',
         signal: controller.signal,
         redirect: 'follow',
+        headers: {
+          'User-Agent': STREAM_PROBE_UA,
+          Accept: 'audio/*,*/*;q=0.8',
+        },
       });
-      const ok = res.ok;
+      const ok = res.ok || res.status === 206;
       await res.body?.cancel();
       return ok;
     } catch {
