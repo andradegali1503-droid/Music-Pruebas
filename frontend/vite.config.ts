@@ -7,7 +7,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
-          'vendor-react': ['react', 'react-dom'],
           'vendor-motion': ['motion'],
           'vendor-radix': ['@radix-ui/react-dialog', '@radix-ui/react-slider'],
           'vendor-icons': ['lucide-react'],

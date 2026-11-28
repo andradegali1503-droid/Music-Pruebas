@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Bookmark, BookOpen, FolderPlus, ListPlus, Pause, Play } from 'lucide-react';
+import { BookOpen, FolderPlus, Heart, ListPlus, Pause, Play } from 'lucide-react';
 import { usePlayer } from '../state/PlayerContext';
 import type { Track } from '../types';
-import { Badge, Button } from './ui/Primitives';
+import { Badge } from './ui/Primitives';
 
 interface TrackEntryProps {
   index: number;
@@ -12,7 +12,7 @@ interface TrackEntryProps {
 }
 
 function formatDuration(sec?: number): string {
-  if (!sec) return '—';
+  if (!sec) return '00:30';
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
@@ -35,6 +35,7 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({
     playlists,
     addTrackToPlaylist,
     playCounts,
+    genreTheme,
   } = usePlayer();
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -44,19 +45,14 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({
   const outOfService = !track.mejorFuente.audioUrl || isUnavailable(track.id);
   const plays = playCounts[track.id] || 0;
 
-  const badgeTone = outOfService
-    ? 'muted'
-    : track.mejorFuente.tipoAudio === 'full'
-      ? 'studio'
-      : 'neutral';
-
   const audioLabel = outOfService
-    ? 'Fuera de servicio'
+    ? 'Sin audio'
     : track.mejorFuente.tipoAudio === 'full'
-      ? 'Obra completa'
-      : 'Muestra 30 s';
+      ? 'Master Completo'
+      : 'Preview 30s';
 
   const handlePlayToggle = () => {
+    if (outOfService) return;
     if (isCurrent) {
       void togglePlayPause();
     } else {
@@ -65,130 +61,159 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({
   };
 
   return (
-    <article className="py-4 sm:py-5 px-3 sm:px-4 -mx-3 sm:-mx-4 rounded-card hover:bg-elevated/85 transition-all duration-300 border-b border-hairline/70 flex flex-col md:grid md:grid-cols-12 gap-4 md:gap-5 items-center group relative">
-      {/* Carátula + índice */}
-      <div className="w-full md:col-span-3 flex items-center gap-3.5">
-        <span className="font-mono text-xs text-muted w-6 shrink-0">
-          {String(index + 1).padStart(2, '0')}
-        </span>
-        {track.caratula ? (
-          <button
-            type="button"
-            onClick={() => onOpenArticle(track)}
-            className="block overflow-hidden rounded-media border border-hairline w-[72px] h-[72px] sm:w-20 sm:h-20 shrink-0 cursor-pointer bg-surface shadow-sm"
-          >
+    <article
+      onDoubleClick={handlePlayToggle}
+      className={`px-3 py-2.5 rounded-xl transition-colors duration-200 flex items-center justify-between md:grid md:grid-cols-12 gap-3 md:gap-4 group relative ${
+        isCurrent ? 'bg-surface/90' : 'hover:bg-surface/70'
+      }`}
+    >
+      {/* Columna 1: Índice / Play on hover + Carátula + Título y Artista */}
+      <div className="min-w-0 flex-1 md:col-span-6 flex items-center gap-3.5">
+        <button
+          type="button"
+          onClick={handlePlayToggle}
+          disabled={outOfService}
+          aria-label={isCurrent && isPlaying ? `Pausar ${track.titulo}` : `Reproducir ${track.titulo}`}
+          className="w-6 h-6 flex items-center justify-center shrink-0 cursor-pointer disabled:opacity-40"
+        >
+          {isCurrent && isPlaying ? (
+            <span className="flex items-end gap-0.5 h-3.5" aria-hidden="true">
+              <span
+                style={{ backgroundColor: genreTheme.accentHex }}
+                className="w-0.5 h-3.5 rounded-full animate-pulse"
+              />
+              <span
+                style={{ backgroundColor: genreTheme.accentHex }}
+                className="w-0.5 h-2 rounded-full animate-pulse"
+              />
+              <span
+                style={{ backgroundColor: genreTheme.accentHex }}
+                className="w-0.5 h-3 rounded-full animate-pulse"
+              />
+            </span>
+          ) : (
+            <>
+              <span
+                style={isCurrent ? { color: genreTheme.accentHex } : undefined}
+                className="font-mono text-xs text-muted group-hover:hidden"
+              >
+                {index + 1}
+              </span>
+              <span className="hidden group-hover:flex items-center justify-center text-ink">
+                {isCurrent && isPlaying ? (
+                  <Pause className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                )}
+              </span>
+            </>
+          )}
+        </button>
+
+        {/* Miniatura cuadrada estilo Spotify */}
+        <button
+          type="button"
+          onClick={handlePlayToggle}
+          className="relative w-11 h-11 rounded-lg overflow-hidden bg-surface border border-hairline shrink-0 cursor-pointer"
+        >
+          {track.caratula ? (
             <img
               src={track.caratula}
-              alt={`Portada de ${track.titulo} — ${track.artista}`}
+              alt={`Portada de ${track.titulo}`}
               loading="lazy"
-              className="w-full h-full object-cover group-hover:scale-[1.05] transition-transform duration-300"
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
-          </button>
-        ) : (
-          <div className="w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-media border border-hairline bg-surface flex items-center justify-center text-[11px] text-muted shrink-0">
-            Sin portada
-          </div>
-        )}
+          ) : (
+            <div className="w-full h-full flex items-center justify-center text-[10px] text-muted">
+              ♪
+            </div>
+          )}
+        </button>
 
-        {/* Info móvil */}
-        <div className="md:hidden min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Badge tone={badgeTone} className="!text-[10px]">
-              {track.mejorFuente.proveedor} · {audioLabel}
-            </Badge>
-            {plays > 0 && (
-              <span className="font-mono text-[10px] text-muted">· {plays}x</span>
-            )}
-          </div>
-          <h3 className="font-display text-lg font-semibold leading-snug text-ink truncate">
+        {/* Título + Artista */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onOpenArticle(track)}
-              className="text-left hover:text-accent transition-colors cursor-pointer"
+              style={isCurrent ? { color: genreTheme.accentHex } : undefined}
+              className="text-sm font-semibold text-ink hover:underline truncate text-left cursor-pointer"
             >
               {track.titulo}
             </button>
-          </h3>
-          <p className="text-xs text-muted truncate">{track.artista}</p>
-        </div>
-      </div>
-
-      {/* Info escritorio */}
-      <div className="hidden md:block md:col-span-5 space-y-1 min-w-0 w-full">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={badgeTone}>
-            {track.mejorFuente.proveedor} · {audioLabel}
-          </Badge>
-          {track.duracionSeg && (
-            <span className="font-mono text-xs text-muted">
-              {formatDuration(track.duracionSeg)}
-            </span>
-          )}
-          {track.anio && <span className="text-xs text-muted">· {track.anio}</span>}
-          {plays > 0 && (
-            <Badge tone="accent" className="!text-[10px]">
-              {plays} {plays === 1 ? 'escucha' : 'escuchas'}
-            </Badge>
-          )}
-        </div>
-
-        <h3 className="font-display text-xl lg:text-2xl font-semibold leading-tight text-ink truncate">
-          <button
-            type="button"
-            onClick={() => onOpenArticle(track)}
-            className="text-left hover:text-accent transition-colors cursor-pointer"
-          >
-            {track.titulo}
-          </button>
-        </h3>
-
-        <p className="text-sm text-muted truncate">
-          <span className="text-ink/85 font-medium">{track.artista}</span>
-          {track.album ? <span> — {track.album}</span> : null}
-        </p>
-      </div>
-
-      {/* Acciones Comerciales: Escuchar, Ficha, Añadir a Playlist/Cola, Favorito */}
-      <div className="w-full md:col-span-4 flex items-center md:justify-end gap-2 relative">
-        {!outOfService ? (
-          <Button
-            variant="primary"
-            size="md"
-            active={isCurrent && isPlaying}
-            onClick={handlePlayToggle}
-            className="flex-1 md:flex-none"
-          >
-            {isCurrent && isPlaying ? (
-              <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <Play className="w-3.5 h-3.5" aria-hidden="true" />
+            {track.mejorFuente.tipoAudio === 'full' && (
+              <span className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[9px] font-mono uppercase bg-studio/15 text-studio border border-studio/30 shrink-0">
+                HD
+              </span>
             )}
-            <span>{isCurrent && isPlaying ? 'Sonando' : 'Escuchar'}</span>
-          </Button>
-        ) : (
-          <Button variant="secondary" size="md" disabled className="flex-1 md:flex-none">
-            Fuera de servicio
-          </Button>
-        )}
+          </div>
+          <div className="text-xs text-muted truncate flex items-center gap-1.5">
+            <span className="truncate">{track.artista}</span>
+            {plays > 0 && (
+              <span className="font-mono text-[10px] text-muted/80 shrink-0">· {plays}x</span>
+            )}
+          </div>
+        </div>
+      </div>
 
-        <Button variant="secondary" size="md" onClick={() => onOpenArticle(track)}>
-          <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Ficha</span>
-        </Button>
+      {/* Columna 2: Álbum / Fuente (Escritorio) */}
+      <div className="hidden md:flex md:col-span-3 items-center gap-2 min-w-0">
+        <span className="text-xs text-muted truncate">
+          {track.album || track.mejorFuente.proveedor}
+        </span>
+        <Badge tone={track.mejorFuente.tipoAudio === 'full' ? 'studio' : 'neutral'} className="!text-[9px] shrink-0">
+          {audioLabel}
+        </Badge>
+      </div>
+
+      {/* Columna 3: Favorito + Ficha + Añadir a Playlist + Duración */}
+      <div className="md:col-span-3 flex items-center justify-end gap-1 sm:gap-2 shrink-0 relative">
+        <button
+          type="button"
+          onClick={() => toggleFavorite(track)}
+          aria-label={
+            saved
+              ? `Quitar ${track.titulo} de Canciones que te gustan`
+              : `Guardar ${track.titulo} en Canciones que te gustan`
+          }
+          aria-pressed={saved}
+          className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+            saved
+              ? 'opacity-100'
+              : 'opacity-70 md:opacity-0 group-hover:opacity-100 text-muted hover:text-ink'
+          }`}
+        >
+          <Heart
+            style={saved ? { color: genreTheme.accentHex, fill: genreTheme.accentHex } : undefined}
+            className="w-4 h-4"
+          />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onOpenArticle(track)}
+          title="Ver letra y ficha editorial"
+          aria-label={`Abrir letra y ficha de ${track.titulo}`}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-elevated transition-colors cursor-pointer"
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+        </button>
 
         {/* Menú para añadir a Playlist o Cola */}
         <div className="relative">
-          <Button
-            variant="icon"
+          <button
+            type="button"
             onClick={() => setMenuOpen((v) => !v)}
+            title="Añadir a playlist o cola"
             aria-label={`Añadir ${track.titulo} a playlist o cola`}
             aria-expanded={menuOpen}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-muted hover:text-ink hover:bg-elevated transition-colors cursor-pointer"
           >
-            <FolderPlus className="w-4 h-4" aria-hidden="true" />
-          </Button>
+            <FolderPlus className="w-3.5 h-3.5" />
+          </button>
 
           {menuOpen && (
-            <div className="absolute right-0 bottom-12 w-56 rounded-2xl bg-elevated border border-hairline p-2.5 shadow-player z-30 space-y-1">
+            <div className="absolute right-0 bottom-10 w-56 rounded-2xl bg-elevated border border-hairline p-2 shadow-player z-30 space-y-1">
               <button
                 type="button"
                 onClick={() => {
@@ -197,8 +222,8 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl text-xs font-medium text-ink hover:bg-surface flex items-center gap-2 cursor-pointer"
               >
-                <ListPlus className="w-3.5 h-3.5 text-accent" />
-                <span>Añadir a la cola actual</span>
+                <ListPlus className="w-3.5 h-3.5" style={{ color: genreTheme.accentHex }} />
+                <span>Añadir a la cola</span>
               </button>
               <div className="border-t border-hairline my-1 pt-1 px-2 text-[10px] font-mono uppercase text-muted">
                 Guardar en Playlist:
@@ -220,19 +245,9 @@ export const TrackEntry: React.FC<TrackEntryProps> = ({
           )}
         </div>
 
-        <Button
-          variant="icon"
-          active={saved}
-          onClick={() => toggleFavorite(track)}
-          aria-label={
-            saved
-              ? `Quitar ${track.titulo} de Mi archivo`
-              : `Guardar ${track.titulo} en Mi archivo`
-          }
-          aria-pressed={saved}
-        >
-          <Bookmark className="w-4 h-4" aria-hidden="true" />
-        </Button>
+        <span className="font-mono text-xs text-muted w-11 text-right tabular-nums">
+          {formatDuration(track.duracionSeg)}
+        </span>
       </div>
     </article>
   );
